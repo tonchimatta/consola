@@ -1,74 +1,104 @@
 import * as THREE from 'three'
 import { despierta } from './audio'
-import { camara, rayo } from './engine/camara'
-import { bandeja } from './stages/guion'
-import * as g from './stages/guion'
-import { celda } from './scene/Bandeja'
+import { acerca, corre, orbita, rayo } from './engine/camara'
+import type { PiezaId } from './parts'
+import { tuerca } from './scene/Extras'
 import { CAJA } from './scene/Regalo'
+import * as arma from './stages/armar'
+import { enPlano } from './stages/comun'
+import * as elige from './stages/elegir'
+import { sobreTuerca, tocaTuerca } from './stages/guion'
+import { toca } from './stages/regalo'
+import * as rev from './stages/revelar'
 import { estado } from './store'
 import { avanzaDialogo } from './ui/Cuadro'
 
-/* Mouse, dedo y teclado. Un toque nunca hace scroll ni zoom en la página. */
-type Modo = 'nada' | 'orbita' | 'pieza' | 'giro' | 'consola' | 'boton'
-let modo: Modo = 'nada', px = 0, py = 0, t0 = 0
-const dedos = new Map<number, { x: number; y: number }>(); let pellizco = 0
+/* Mouse, dedos y teclado. Un toque nunca hace scroll ni zoom en la página. */
+type Modo = 'nada' | 'fondo' | 'corre' | 'pieza' | 'mitad' | 'mano' | 'giro' | 'consola'
+let modo: Modo = 'nada', px = 0, py = 0, x0 = 0, y0 = 0, t0 = 0, toque: (() => void) | null = null
+const dedos = new Map<number, { x: number; y: number }>(); let junta: { x: number; y: number; d: number } | null = null
 const r = new THREE.Raycaster(), h = new THREE.Vector3(), cajon = new THREE.Box3(new THREE.Vector3(-CAJA.x - 1.2, 0, -CAJA.z - 1.2), new THREE.Vector3(CAJA.x + 1.2, CAJA.y + 3, CAJA.z + 1.2))
+const cursor = (c: string) => { if (document.body.style.cursor !== c) document.body.style.cursor = c }
+const FLECHAS = { ArrowLeft: 'izq', ArrowRight: 'der', ArrowUp: 'arr', ArrowDown: 'aba' } as const
+const TECLAS: Record<string, PiezaId> = { x: 'botonA', z: 'botonB', ' ': 'botonB', enter: 'start', shift: 'select' }
 
-function orbita(dx: number, dy: number) { camara.az -= dx * 0.3; camara.el = Math.max(16, Math.min(84, camara.el + dy * 0.25)) }
-const cursor = (c: string) => { document.body.style.cursor = c }
+/** Mover la vista: en la consola terminada gira la consola; en el resto, la cámara. */
+export function mueveVista(que: 'izq' | 'der' | 'sube' | 'baja' | 'mas' | 'menos' | 'todo') {
+  const s = estado()
+  if (s.etapa === 'revelar') { if (que === 'mas') rev.acercaConsola(1.3); if (que === 'menos') rev.acercaConsola(1 / 1.3); return }
+  if (que === 'izq') orbita(30, 0); if (que === 'der') orbita(-30, 0); if (que === 'sube') orbita(0, 12); if (que === 'baja') orbita(0, -12); if (que === 'mas') acerca(1.35); if (que === 'menos') acerca(1 / 1.35)
+}
+const LIBRE = () => { const e = estado().etapa; return e === 'regalo' || e === 'elegir' || e === 'armar' }
 
 export function conecta(el: HTMLElement) {
   const ac = new AbortController(), signal = ac.signal
   const baja = (e: PointerEvent) => {
-    despierta(); e.preventDefault(); el.setPointerCapture?.(e.pointerId); (document.activeElement as HTMLElement | null)?.blur?.()
-    dedos.set(e.pointerId, { x: e.clientX, y: e.clientY }); const s = estado(), x = e.clientX, y = e.clientY; px = x; py = y; t0 = performance.now()
-    if (dedos.size === 2) { const [a, b] = [...dedos.values()]; pellizco = Math.hypot(a.x - b.x, a.y - b.y); modo = 'nada'; return }
-    if (s.dialogo?.espera) { avanzaDialogo(); modo = 'nada'; return }
-    if (g.saludaTuerca(x, y)) { modo = 'nada'; return }
-    if (s.etapa === 'regalo') { rayo(x, y, r); if (r.ray.intersectBox(cajon, h)) { g.toca(h.clone()); modo = 'nada' } else modo = 'orbita' }
-    else if (s.etapa === 'elegir') { const i = celda(x, y); if (i >= 0) { g.eligeOpcion(i); modo = 'nada' } else modo = 'consola' }
-    else if (s.etapa === 'armar') { if (g.empiezaGiro(x, y)) modo = 'giro'; else if (g.agarra(x, y)) { modo = 'pieza'; cursor('grabbing') } else { g.limpiaCartucho(x, y); modo = 'orbita' } }
-    else { if (g.presiona(x, y)) modo = 'boton'; else if (s.fin === 'libre' || s.fin === 'mensaje') { modo = 'consola'; g.libre.activo = true; g.libre.vx = g.libre.vy = 0; g.sosteniendo.v = true } }
+    despierta(); e.preventDefault(); try { el.setPointerCapture(e.pointerId) } catch { /* evento sintético */ } (document.activeElement as HTMLElement | null)?.blur?.()
+    const s = estado(), x = e.clientX, y = e.clientY; dedos.set(e.pointerId, { x, y })
+    if (s.etapa === 'revelar' && s.fin === 'juego') { rev.presiona('p' + e.pointerId, x, y); return }
+    if (dedos.size === 2) { if (modo === 'pieza' || modo === 'mitad' || modo === 'mano') arma.cancela(); if (modo === 'giro') arma.terminaGiro(); rev.sosteniendo.v = false; modo = 'nada'; toque = null; const [a, b] = [...dedos.values()]; junta = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; return }
+    if (dedos.size > 2) return
+    px = x0 = x; py = y0 = y; t0 = performance.now(); toque = null; s.set({ rotulo: null })
+    if (e.button === 2 || e.button === 1) { modo = LIBRE() ? 'corre' : 'nada'; cursor('move'); return }
+    // con un cuadro abierto, un toque sigue y un arrastre mueve la vista
+    if (s.dialogo?.espera) { modo = LIBRE() ? 'fondo' : 'nada'; toque = avanzaDialogo; return }
+    if (s.etapa !== 'idioma' && sobreTuerca(x, y)) { modo = LIBRE() ? 'fondo' : 'nada'; toque = () => { tocaTuerca(x, y) }; return }
+    if (s.etapa === 'regalo') { rayo(x, y, r); if (r.ray.intersectBox(cajon, h)) { toca(h.clone()); modo = 'nada' } else modo = 'fondo' }
+    else if (s.etapa === 'elegir') { modo = 'fondo'; if (elige.sobreMuestra(x, y)) toque = () => { elige.tocaMuestra(x, y) } }
+    else if (s.etapa === 'armar') { const m = arma.agarra(x, y); modo = m || 'fondo'; cursor(m ? 'grabbing' : 'move') }
+    else if (s.etapa === 'revelar') { if (rev.presiona('p' + e.pointerId, x, y)) modo = 'nada'; else if ((s.fin === 'libre' || s.fin === 'mensaje') && !s.ocupado) { modo = 'consola'; rev.libre.activo = true; rev.libre.vx = rev.libre.vy = 0; rev.sosteniendo.v = true } }
   }
   const mueve = (e: PointerEvent) => {
-    const x = e.clientX, y = e.clientY, s = estado()
-    if (dedos.has(e.pointerId)) dedos.set(e.pointerId, { x, y })
-    if (dedos.size === 2) { const [a, b] = [...dedos.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pellizco && s.etapa === 'revelar') g.libre.zoom = Math.max(0.6, Math.min(3.2, (g.libre.zoom * d) / pellizco)); pellizco = d; return }
-    const dx = x - px, dy = y - py; px = x; py = y
-    if (modo === 'orbita') { if (s.etapa === 'armar' && !s.limpio && s.paso === 11) { g.limpiaCartucho(x, y); if (g.bajoPuntero(x, y, ['cartucho'], 0)) return } orbita(dx, dy) }
-    else if (modo === 'pieza') g.arrastra(x, y)
-    else if (modo === 'giro') g.sigueGiro(x, y)
-    else if (modo === 'consola') { g.giraConsola(dx, dy); const dt = Math.max(0.008, (performance.now() - t0) / 1000); t0 = performance.now(); g.libre.vx = g.libre.vx * 0.5 + (dx / dt) * 0.5; g.libre.vy = g.libre.vy * 0.5 + (dy / dt) * 0.5 }
-    else if (!e.buttons) {
-      if (s.etapa === 'elegir') { const i = celda(x, y); if (i !== bandeja.sobre) bandeja.sobre = i; cursor(i >= 0 ? 'pointer' : 'grab') }
-      else if (s.etapa === 'armar') { g.limpiaCartucho(x, y); cursor(s.tornillo ? 'pointer' : g.sePuedeTomar(x, y) ? 'grab' : 'default') }
-      else if (s.etapa === 'regalo') { rayo(x, y, r); cursor(r.ray.intersectBox(cajon, h) ? 'pointer' : 'default') }
-      else cursor(s.fin === 'libre' ? 'grab' : 'default')
+    const x = e.clientX, y = e.clientY, s = estado(); if (dedos.has(e.pointerId)) dedos.set(e.pointerId, { x, y })
+    if (s.fin === 'juego' && s.etapa === 'revelar') { rev.deslizaPresion('p' + e.pointerId, x, y); return }
+    if (dedos.size >= 2) {
+      if (!junta || dedos.size > 2) return; const [a, b] = [...dedos.values()], c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }, k = c.d / Math.max(1, junta.d)
+      if (s.etapa === 'revelar') rev.acercaConsola(k); else if (LIBRE()) { arma.olvidaFoco(); corre(c.x - junta.x, c.y - junta.y); acerca(k) } junta = c; return
     }
+    const dx = x - px, dy = y - py; if (toque && Math.hypot(x - x0, y - y0) > 7) { toque = null; if (modo === 'fondo') cursor('move') }
+    if (modo === 'fondo') { if (!toque) { arma.olvidaFoco(); orbita(-dx * 0.32, dy * 0.26) } }
+    else if (modo === 'corre') { arma.olvidaFoco(); corre(dx, dy) }
+    else if (modo === 'pieza') { if (arma.arrastra(x, y)) modo = 'mitad' }
+    else if (modo === 'mitad') arma.mueveMitad(x, y)
+    else if (modo === 'mano' || modo === 'giro') { arma.mueveHerramienta(x, y); arma.sigueGiro(x, y); const m = arma.modoMano(); if (m) modo = m }
+    else if (modo === 'consola') { rev.giraConsola(dx, dy); const dt = Math.max(0.008, (performance.now() - t0) / 1000); t0 = performance.now(); rev.libre.vx = rev.libre.vx * 0.5 + (dx / dt) * 0.5; rev.libre.vy = rev.libre.vy * 0.5 + (dy / dt) * 0.5 }
+    else if (!e.buttons) sobrevuela(x, y)
+    px = x; py = y
+  }
+  function sobrevuela(x: number, y: number) {
+    const s = estado(), p = s.etapa === 'revelar' ? null : enPlano(x, y, 2, h); if (p && s.etapa !== 'elegir') tuerca.mira.copy(p)
+    if (s.dialogo?.espera) { cursor('pointer'); if (s.rotulo) s.set({ rotulo: null }); return } if (s.etapa !== 'idioma' && sobreTuerca(x, y)) { cursor('pointer'); if (s.rotulo) s.set({ rotulo: null }); return }
+    if (s.etapa === 'elegir') cursor(elige.sobreMuestra(x, y) ? 'pointer' : 'default')
+    else if (s.etapa === 'armar') { const b = arma.bajoCursor(x, y); cursor(b ? 'grab' : 'default'); const id = b === 'mitad' ? null : b; if (id !== (s.rotulo?.id ?? null) || (id && s.rotulo && Math.hypot(s.rotulo.x - x, s.rotulo.y - y) > 24)) s.set({ rotulo: id ? { id, x, y } : null }) }
+    else if (s.etapa === 'regalo') { rayo(x, y, r); cursor(r.ray.intersectBox(cajon, h) ? 'pointer' : 'default') }
+    else cursor(s.etapa === 'revelar' && s.fin === 'libre' ? 'grab' : 'default')
   }
   const sube = (e: PointerEvent) => {
-    dedos.delete(e.pointerId); pellizco = 0
-    if (modo === 'pieza') g.suelta_(); if (modo === 'giro') g.terminaGiro(); if (modo === 'boton') g.desaprieta()
-    if (modo === 'consola') { g.sosteniendo.v = false; if (performance.now() - t0 > 80) g.libre.vx = g.libre.vy = 0 }
+    dedos.delete(e.pointerId); rev.desaprieta('p' + e.pointerId); if (junta) { if (dedos.size < 2) junta = null; modo = 'nada'; return }
+    if (toque && e.type === 'pointerup') toque(); toque = null
+    if (modo === 'pieza') { if (e.type === 'pointerup') arma.suelta_(); else arma.cancela() } if (modo === 'mitad') { if (e.type === 'pointerup') arma.sueltaMitad(); else arma.cancela() }
+    if (modo === 'giro') arma.terminaGiro(); if (modo === 'mano') arma.sueltaHerramienta()
+    if (modo === 'consola') { rev.sosteniendo.v = false; if (performance.now() - t0 > 80) rev.libre.vx = rev.libre.vy = 0 }
     modo = 'nada'; cursor('default')
   }
-  const rueda = (e: WheelEvent) => { e.preventDefault(); const s = estado(), k = Math.exp(-e.deltaY * 0.0014); if (s.etapa === 'revelar') g.libre.zoom = Math.max(0.6, Math.min(3.2, g.libre.zoom * k)); else if (s.etapa === 'armar') camara.zoom = Math.max(0.6, Math.min(2, camara.zoom * k)) }
-  const nada = (e: Event) => e.preventDefault()
-  const teclas: Record<string, () => void> = {
-    ArrowLeft: () => g.aprieta('cruceta', 'izq'), ArrowRight: () => g.aprieta('cruceta', 'der'), ArrowUp: () => g.aprieta('cruceta', 'arr'), ArrowDown: () => g.aprieta('cruceta', 'aba'),
-    x: () => g.aprieta('botonA'), z: () => g.aprieta('botonB'), Enter: () => g.aprieta('start'), Shift: () => g.aprieta('select'),
+  const rueda = (e: WheelEvent) => {
+    e.preventDefault(); const s = estado(), u = e.deltaMode === 1 ? 16 : 1, dx = e.deltaX * u, dy = Math.max(-120, Math.min(120, e.deltaY * u))
+    if (s.etapa === 'revelar') { if (s.fin === 'libre' || s.fin === 'mensaje') rev.acercaConsola(Math.exp(-dy * 0.0018)); return }
+    if (!LIBRE()) return; arma.olvidaFoco(); if (Math.abs(dx) > Math.abs(dy) * 1.5 && !e.ctrlKey) orbita(dx * 0.12, 0); else acerca(Math.exp(-dy * (e.ctrlKey ? 0.012 : 0.0022)), e.clientX, e.clientY)
   }
-  const enCampo = (e: Event) => ['INPUT', 'BUTTON'].includes((e.target as HTMLElement).tagName)
+  const nada = (e: Event) => e.preventDefault(), enCampo = (e: Event) => (e.target as HTMLElement).tagName === 'INPUT', enBoton = (e: Event) => (e.target as HTMLElement).tagName === 'BUTTON'
   const tecla = (e: KeyboardEvent) => {
-    const s = estado(); if (e.repeat || enCampo(e)) return; despierta()
-    if (s.dialogo?.espera) { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); avanzaDialogo() } return }
-    if (s.etapa === 'regalo' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); g.toca() }
-    if (s.etapa === 'armar' && s.tornillo && e.key === ' ') { e.preventDefault(); g.empiezaGiro(0, 0, false) }
-    if (s.etapa === 'revelar' && s.fin === 'libre' && teclas[e.key]) { e.preventDefault(); teclas[e.key]() }
+    const s = estado(), k = e.key.toLowerCase(); if (enCampo(e) || s.tarjeta || e.metaKey || e.ctrlKey || e.altKey) return; const juega = s.etapa === 'revelar' && (s.fin === 'juego' || (s.fin === 'libre' && !s.ocupado))
+    if (enBoton(e) && (k === ' ' || k === 'enter')) return; if (e.key in FLECHAS || k === ' ') e.preventDefault(); if (e.repeat && s.etapa !== 'armar' && s.etapa !== 'elegir') return; despierta()
+    if (s.dialogo?.espera) { if (k === ' ' || k === 'enter') { e.preventDefault(); avanzaDialogo() } return }
+    if (s.etapa === 'regalo' && (k === ' ' || k === 'enter')) { e.preventDefault(); toca() }
+    if (juega) { if (k === 'escape' && s.fin === 'juego') { rev.sale(); return } const d = FLECHAS[e.key as keyof typeof FLECHAS]; if (d) rev.aprieta('k' + k, 'cruceta', d); else if (TECLAS[k]) { e.preventDefault(); rev.aprieta('k' + k, TECLAS[k]) } return }
+    if (LIBRE()) { const v = { arrowleft: 'izq', arrowright: 'der', arrowup: 'sube', arrowdown: 'baja', '+': 'mas', '=': 'mas', '-': 'menos' }[k] as Parameters<typeof mueveVista>[0] | undefined; if (v) mueveVista(v); if (k === 'h' && s.etapa === 'armar') void arma.pideAyuda() }
   }
-  const suelta = (e: KeyboardEvent) => { if (e.key === ' ') g.terminaGiro(); g.desaprieta() }
+  const suelta = (e: KeyboardEvent) => rev.desaprieta('k' + e.key.toLowerCase())
+  const pierde = () => { rev.sueltaTodo(); dedos.clear(); junta = null }
   el.addEventListener('pointerdown', baja, { signal }); el.addEventListener('pointermove', mueve, { signal }); el.addEventListener('pointerup', sube, { signal }); el.addEventListener('pointercancel', sube, { signal })
-  el.addEventListener('wheel', rueda, { passive: false, signal }); window.addEventListener('keydown', tecla, { signal }); window.addEventListener('keyup', suelta, { signal })
+  el.addEventListener('wheel', rueda, { passive: false, signal }); window.addEventListener('keydown', tecla, { signal }); window.addEventListener('keyup', suelta, { signal }); window.addEventListener('blur', pierde, { signal })
   for (const n of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) el.addEventListener(n, nada, { passive: false, signal })
   return () => ac.abort()
 }

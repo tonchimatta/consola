@@ -65,23 +65,44 @@ export function pintaNombre(nombre: string, color: string, letrasVisibles = 99) 
   t.needsUpdate = true
 }
 
-export const etiquetaCalco = lienzo(64, 48)
-export function pintaEtiqueta(texto: string, tono: Tono, suciedad: number, limpio?: (x: number, y: number) => boolean) {
-  const { x, t } = etiquetaCalco
-  x.fillStyle = '#fbfbe8'; x.fillRect(0, 0, 64, 48)
-  x.fillStyle = tono[0]; x.fillRect(2, 2, 60, 44)
-  x.fillStyle = tono[1]; for (let j = 0; j < 44; j++) for (let i = 0; i < 60; i++) if (i + j > 62 && ((i + j) % 2 === 0 || i + j > 78)) x.fillRect(2 + i, 2 + j, 1, 1)
-  // sol de pixeles y hoja, dibujo propio
-  x.fillStyle = '#fbfbe8'; for (let j = -7; j <= 7; j++) for (let i = -7; i <= 7; i++) if (i * i + j * j < 46 && !(j > 1 && j % 2 === 0)) x.fillRect(32 + i, 34 + j, 1, 1)
-  const palabras = texto.toUpperCase().split(' '); const filas: string[] = []
-  for (const p of palabras) { const u = filas[filas.length - 1]; if (u !== undefined && (u + ' ' + p).length <= 7) filas[filas.length - 1] = u + ' ' + p; else filas.push(...(p.match(/.{1,7}/g) ?? [''])) }
-  x.fillStyle = tono[2]; x.fillRect(2, 3, 60, 4 + Math.min(2, filas.length) * 9)
-  filas.slice(0, 2).forEach((f, i) => letras(x, f, 32, 6 + i * 9, '#fbfbe8', 8, true))
-  if (suciedad > 0) for (let j = 0; j < 48; j++) for (let i = 0; i < 64; i++) {
-    if (limpio?.(i, j)) continue
-    const n = ((i * 7 + j * 13) % 5) + ((i ^ j) & 3)
-    if (n < 6) { x.fillStyle = n < 3 ? '#b7ad8e' : '#968c70'; x.fillRect(i, j, 1, 1) }
+/* Letra de 3 x 5 para la pantalla de la consola y las etiquetas: cinco filas en octal. */
+const MINI: Record<string, string> = {
+  A: '25755', B: '65656', C: '34443', D: '65556', E: '74647', F: '74644', G: '34553', H: '55755', I: '72227', J: '11152', K: '55655', L: '44447', M: '57755', N: '65555', 'Ñ': '70655', O: '75557', P: '65644', Q: '25563', R: '65655', S: '34216', T: '72222', U: '55557', V: '55552', W: '55775', X: '55255', Y: '55222', Z: '71247',
+  0: '75557', 1: '26227', 2: '71747', 3: '71317', 4: '55711', 5: '74717', 6: '74757', 7: '71122', 8: '75757', 9: '75717', '.': '00002', ',': '00024', ':': '02020', '-': '00700', '!': '22202', '+': '02720', '/': '11244', '?': '71202', "'": '22000', '&': '25253', '¡': '20222', '¿': '20247',
+}
+const sinTilde = (c: string) => c === 'Ñ' ? c : c.normalize('NFD')[0]
+/** Escribe en letra chica. `ex` y `ey` agrandan cada punto. Devuelve el ancho. */
+export function mini(x: CanvasRenderingContext2D, texto: string, px: number, py: number, color: string, ex = 1, ey = ex, centro = false) {
+  const s = [...texto.toUpperCase()], paso = 3 * ex + 1, ancho = s.length * paso - 1; let ox = centro ? Math.round(px - ancho / 2) : px; x.fillStyle = color
+  for (const c of s) { const m = MINI[sinTilde(c)]; if (m) [...m].forEach((f, j) => { const v = +f; for (let i = 0; i < 3; i++) if (v & (4 >> i)) x.fillRect(ox + i * ex, py + j * ey, ex, ey) }); ox += paso }
+  return ancho
+}
+/** El gato, con casco y chaleco, para la pantalla de la consola. */
+export const GATO = {
+  a: ['......kkkk.', '.....kllllk', 'k...kkkkkkk', 'k...kllklk.', 'k...kllllmk', '.kkkkkllkk.', '.kmmkmmmk..', '.kllmmllk..', '.klllllk...', '.kkllkkk...', '.k.k.k.k...', 'kk.kk.kk...'],
+  b: ['......kkkk.', '.....kllllk', '....kkkkkkk', '.k..kllklk.', 'k...kllllmk', '.kkkkkllkk.', '.kmmkmmmk..', '.kllmmllk..', '.klllllk...', '.kkllkkk...', '..kk..kk...', '..k....k...'],
+  s: ['......kkkk.', '.....kllllk', 'k...kkkkkkk', 'k...kllklk.', 'k...kllllmk', '.kkkkkllkk.', '.kmmkmmmk..', '.kllmmllk..', '.klllllk...', '.kkllkkkk..', 'k.k..k..k..', '...........'],
+}
+
+/* Etiquetas de los cartuchos, 64 x 48. */
+export const etiquetas = { cartucho: lienzo(64, 48), cartucho2: lienzo(64, 48) }
+const MARCO = '#fbfbe8', TINTA = '#1f2430'
+export function pintaEtiqueta(cual: 'cartucho' | 'cartucho2', tono: Tono, polvo: number) {
+  const { x, t } = etiquetas[cual], r = (c: string, a: number, b: number, w: number, h: number) => { x.fillStyle = c; x.fillRect(a, b, w, h) }
+  r(MARCO, 0, 0, 64, 48)
+  if (cual === 'cartucho') { // obra al atardecer: bloques que caen y el gato arriba
+    r('#ffb14a', 2, 2, 60, 44); r('#ff7a5c', 2, 26, 60, 20); for (let i = 0; i < 60; i++) if (i % 2) r('#ff7a5c', 2 + i, 25, 1, 1)
+    for (const [a, b, w, c, d] of [[2, 40, 12, '#8f2f6c', '#6a1f5a'], [14, 40, 12, '#1f98a0', '#1c5f7b'], [38, 40, 24, '#8f2f6c', '#6a1f5a'], [2, 34, 18, '#1f98a0', '#1c5f7b'], [44, 34, 18, '#ffe27a', '#dc9a2c'], [50, 28, 12, '#8f2f6c', '#6a1f5a']] as [number, number, number, string, string][]) for (let k = 0; k < w; k += 6) { r(TINTA, a + k, b, 6, 6); r(c, a + k, b, 5, 5); r(d, a + k + 3, b + 1, 2, 4) }
+    for (const [a, b] of [[28, 22], [28, 28], [34, 28], [28, 34]]) { r(TINTA, a, b, 6, 6); r('#ffffff', a, b, 5, 5); r('#c6d8de', a + 3, b + 1, 2, 4) }
+    sprite(x, GATO.a, 5, 22, { k: TINTA, l: '#ffa53a', m: '#d3f03a' })
+  } else { // noche: el cable persigue una pila
+    r('#2b2f77', 2, 2, 60, 44); for (let i = 0; i < 22; i++) r(i % 3 ? '#5a5fc4' : '#ffe27a', 3 + (i * 37) % 58, 16 + (i * 23) % 29, 1, 1)
+    const via: [number, number][] = [[5, 40], [5, 24], [20, 24], [20, 38], [36, 38], [36, 24], [46, 24]]
+    for (const [g, c] of [[6, TINTA], [4, '#3ed2ba'], [1, '#b8fff0']] as [number, string][]) for (let i = 0; i < via.length - 1; i++) { const [a, b] = via[i], [d, e] = via[i + 1], o = g === 1 ? 1 : 0; r(c, Math.min(a, d) - g / 2 + 3 - o, Math.min(b, e) - g / 2 + 3 - o, Math.abs(d - a) + g, Math.abs(e - b) + g) }
+    r(TINTA, 46, 20, 9, 14); r('#fff6d0', 47, 21, 7, 12); r(TINTA, 51, 23, 2, 2); r(TINTA, 51, 29, 2, 2); r('#ffd45c', 55, 23, 4, 2); r('#ffd45c', 55, 29, 4, 2)
   }
+  r(tono[2], 2, 2, 60, 14); r(MARCO, 2, 16, 60, 1); mini(x, cual === 'cartucho' ? 'GATOBRA' : 'CABLEBRA', 32, 4, MARCO, 2, 2, true)
+  if (polvo > 0) for (let j = 0; j < 48; j++) for (let i = 0; i < 64; i++) { const k = (((i * 7 + j * 13) % 5) + ((i ^ j) & 3)) / 7; if (k < polvo * 0.95) r(k < 0.4 ? '#b7ad8e' : '#968c70', i, j, 1, 1) }
   t.needsUpdate = true
 }
 

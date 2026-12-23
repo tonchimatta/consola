@@ -4,8 +4,15 @@ const DIB: Record<string, string[]> = {
   volver: ['..###..#.', '.#...#.#.', '#.....##.', '#....###.', '#........', '#.....#..', '.#...#...', '..###....'],
   flecha: ['#....', '###..', '#####', '###..', '#....'],
   abajo: ['#######', '.#####.', '..###..', '...#...'],
+  arriba: ['...#...', '..###..', '.#####.', '#######'],
+  giraI: ['..#....', '.##....', '######.', '.##...#', '..#...#', '......#', '..####.'],
+  mas: ['..##..', '..##..', '######', '######', '..##..', '..##..'],
+  menos: ['......', '......', '######', '######', '......', '......'],
+  todo: ['###.###', '#.....#', '#.....#', '.......', '#.....#', '#.....#', '###.###'],
+  cruz: ['#.....#', '.#...#.', '..#.#..', '...#...', '..#.#..', '.#...#.', '#.....#'],
 }
-export function Icono({ n, espejo }: { n: keyof typeof DIB; espejo?: boolean }) {
+export type NombreIcono = keyof typeof DIB
+export function Icono({ n, espejo }: { n: NombreIcono; espejo?: boolean }) {
   const d = DIB[n], w = d[0].length
   return <svg className="icono" viewBox={`0 0 ${w} ${d.length}`} style={{ width: `calc(var(--t) * ${w})`, height: `calc(var(--t) * ${d.length})`, transform: espejo ? 'scaleX(-1)' : undefined }} shapeRendering="crispEdges" aria-hidden>
     {d.flatMap((f, y) => [...f].map((c, x) => c === '#' ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} fill="currentColor" /> : null))}

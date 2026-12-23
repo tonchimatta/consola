@@ -1,4 +1,5 @@
-import { estado } from './store'
+import type { Evento } from './juegos/tipos'
+import { estado, type JuegoId } from './store'
 
 /* Chiptune original generado con Web Audio: ondas cuadradas, triangular y ruido. */
 let ctx: AudioContext | null = null, salida: GainNode | null = null, ruidoBuf: AudioBuffer | null = null
@@ -39,7 +40,40 @@ const hz = (n: string) => 440 * 2 ** ((S[n[0]] + (+n[1] - 4) * 12 - 9) / 12)
 const MELODIA = 'E5 G5 C6 B5 G5 A5 G5 E5 D5 F5 A5 G5 E5 F5 E5 C5 E5 G5 C6 D6 E6 D6 C6 A5 G5 A5 B5 C6 D6 B5 G5 C6'.split(' ')
 const BAJO = 'C3 A2 D3 C3 C3 A2 G2 G2'.split(' ')
 
+/* Música de los cartuchos: melodías originales en semicorcheas; el punto es silencio y el guion alarga. */
+const TEMAS: Record<JuegoId, { voz: string; bajo: string; bpm: number }> = {
+  gatobra: { bpm: 126, voz: 'A4 . C5 E5 - D5 C5 . B4 . D5 F5 - E5 D5 . C5 . E5 A5 - G5 E5 . D5 E5 D5 B4 C5 - . . F5 . E5 D5 - C5 A4 . G4 . C5 E5 - D5 C5 . B4 . D5 G5 - F5 D5 . C5 B4 A4 G4 A4 - . .', bajo: 'A2 . A3 . G2 . G3 . A2 . A3 . E2 . E3 . F2 . F3 . C3 . C4 . G2 . G3 . A2 . E3 .' },
+  cablebra: { bpm: 104, voz: 'E5 . . B4 . . G4 . A4 . B4 . D5 - . . E5 . . G5 . . D5 . B4 - . . . . . . C5 . . A4 . . E4 . F4 . A4 . C5 - . . B4 . . D5 . . F5 . E5 - . . . . . .', bajo: 'E2 . B2 . E3 . B2 . G2 . D3 . G3 . D3 . A2 . E3 . A3 . E3 . B2 . F3 . B2 . D3 .' },
+}
+let banda: ReturnType<typeof setInterval> | null = null
+function toca(j: JuegoId) {
+  const m = TEMAS[j], v = m.voz.split(' '), b = m.bajo.split(' '); let i = 0, sig = ctx!.currentTime + 0.05
+  banda = setInterval(() => {
+    if (!ctx) return; const p = 60 / m.bpm / 4 * 2
+    if (sig < ctx.currentTime - 1) sig = ctx.currentTime + 0.05 // la pestaña estuvo dormida
+    while (sig < ctx.currentTime + 0.25) {
+      const k = v[i % v.length], c = b[i % b.length], t = sig - ctx.currentTime; let l = 1; while (v[(i + l) % v.length] === '-') l++
+      if (k !== '.' && k !== '-') nota({ f: hz(k), t, d: p * l * 0.9, v: 0.055, ciclo: 0.25 }); if (c !== '.') nota({ f: hz(c), t, d: p * 0.8, v: 0.13, tipo: 'triangle' }); if (i % 4 === 2) ruido(0.02, 0.03, 2.4, t)
+      i++; sig += p
+    }
+  }, 60)
+}
+
 export const suena = {
+  musica: (j: JuegoId) => { suena.calla(); if (ctx) toca(j) },
+  calla: () => { if (banda) clearInterval(banda); banda = null },
+  juego: (e: Evento) => {
+    if (e === 'mueve') nota({ f: 520, d: 0.03, v: 0.06, ciclo: 0.5 }); else if (e === 'gira') nota({ f: 700, d: 0.05, v: 0.08, baja: 880 })
+    else if (e === 'cae') { ruido(0.05, 0.2, 0.7); nota({ f: 190, d: 0.08, v: 0.14, baja: 80 }) } else if (e === 'fija') ruido(0.03, 0.14, 1)
+    else if (e === 'linea') ['E5', 'G5', 'B5', 'E6'].forEach((n, i) => nota({ f: hz(n), t: i * 0.05, d: 0.1, v: 0.14 })); else if (e === 'nivel') ['C5', 'G5', 'C6', 'E6', 'G6'].forEach((n, i) => nota({ f: hz(n), t: 0.1 + i * 0.06, d: 0.12, v: 0.13 }))
+    else if (e === 'gato') { nota({ f: 620, d: 0.12, v: 0.13, baja: 1100, ciclo: 0.125 }); nota({ f: 1100, t: 0.12, d: 0.2, v: 0.11, baja: 520, ciclo: 0.125 }) }
+    else if (e === 'come') { nota({ f: hz('C6'), d: 0.05, v: 0.13 }); nota({ f: hz('G6'), t: 0.05, d: 0.08, v: 0.13 }) } else if (e === 'bono') ['G5', 'C6', 'E6', 'G6'].forEach((n, i) => nota({ f: hz(n), t: i * 0.045, d: 0.1, v: 0.14 }))
+    else if (e === 'fin') { ['E5', 'D5', 'C5', 'A4', 'E4'].forEach((n, i) => nota({ f: hz(n), t: i * 0.13, d: 0.16, v: 0.16 })); ruido(0.3, 0.2, 0.4) }
+  },
+  maulla: () => { nota({ f: 560, d: 0.13, v: 0.12, baja: 980, ciclo: 0.125 }); nota({ f: 980, t: 0.13, d: 0.24, v: 0.1, baja: 470, ciclo: 0.125 }) },
+  choca: () => { ruido(0.05, 0.28, 0.55); nota({ f: 150, d: 0.1, v: 0.16, baja: 95 }) },
+  falla: () => { nota({ f: 330, d: 0.18, v: 0.16, baja: 300 }); nota({ f: 247, t: 0.2, d: 0.42, v: 0.16, baja: 150 }) },
+  sopla: () => { for (let i = 0; i < 5; i++) ruido(0.09, 0.12 - i * 0.015, 1.6 - i * 0.15, i * 0.06) },
   golpe: (i: number) => { ruido(0.07, 0.24, 0.5 + (i % 3) * 0.1); nota({ f: 150 + (i % 4) * 18, d: 0.07, v: 0.16, baja: 80 }) },
   rasga: () => { for (let i = 0; i < 7; i++) ruido(0.05, 0.26, 1 + i * 0.25, i * 0.035); nota({ f: 330, d: 0.3, v: 0.12, baja: 990 }) },
   abre: () => { ['C5', 'E5', 'G5', 'C6', 'E6', 'G6'].forEach((n, i) => { nota({ f: hz(n), t: i * 0.07, d: 0.16, v: 0.17 }); nota({ f: hz(n) / 2, t: i * 0.07, d: 0.16, v: 0.1, ciclo: 0.5 }) }); ruido(0.5, 0.2, 0.7) },

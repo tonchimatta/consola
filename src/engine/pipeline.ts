@@ -174,7 +174,7 @@ export class Pipeline {
     document.documentElement.style.setProperty('--t', `${Math.max(Math.round(factor * 0.55), Math.ceil(1.5 * dpr)) / dpr}px`)
   }
 
-  dibuja(gl: THREE.WebGLRenderer, escena: THREE.Scene, cam: THREE.OrthographicCamera) {
+  dibuja(gl: THREE.WebGLRenderer, escena: THREE.Scene, cam: THREE.OrthographicCamera, alMonitor = true) {
     const foco = comun.uFoco.value
     // sombras
     this.camSombra.position.copy(comun.uL.value).multiplyScalar(60).add(foco)
@@ -204,7 +204,13 @@ export class Pipeline {
     gl.autoClear = false
     sprites.dibuja(gl, cam, this.a.depthTexture!)
     gl.autoClear = true
-    gl.setRenderTarget(null); gl.render(this.escF, camPlana)
+    gl.setRenderTarget(null); if (alMonitor) gl.render(this.escF, camPlana)
+  }
+
+  /** Dibuja una toma de otro tamaño sin tocar lo que se ve en el monitor. */
+  retrata(gl: THREE.WebGLRenderer, escena: THREE.Scene, cam: THREE.OrthographicCamera, w: number, h: number, prepara: () => void) {
+    const m = { ...medida }, tam = (a: number, b: number) => { this.a.setSize(a, b); this.b.setSize(a, b); this.c.setSize(a, b) }
+    tam(w, h); Object.assign(medida, { w, h, factor: 1, dpr: 1 }); prepara(); this.dibuja(gl, escena, cam, false); const c = this.foto(gl, 1); Object.assign(medida, m); tam(m.w, m.h); return c
   }
 
   /** Copia la imagen pixelada a un canvas, ampliada por un factor entero. */

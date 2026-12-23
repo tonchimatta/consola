@@ -1,131 +1,151 @@
 import { useEffect, useRef, useState } from 'react'
 import { despierta, silencia, suena } from '../audio'
-import { CARCASAS, ETIQUETA_MAX, NOMBRE_MAX } from '../config'
-import { motor } from '../scene/Director'
-import { letras } from '../models/calcos'
-import { CATEGORIAS, ORDEN_IDS, PASOS, RANURA, ULTIMO_PASO } from '../parts'
-import * as g from '../stages/guion'
-import { limpia, olvida, useStore } from '../store'
+import { NOMBRE_MAX } from '../config'
+import { centra } from '../engine/camara'
+import { mueveVista } from '../entrada'
+import { NOMBRE_JUEGO } from '../models/pantalla'
+import { PIEZA, RANURA, TOTAL } from '../parts'
+import { avance, cartuchoPuesto } from '../reglas'
+import { calla } from '../stages/dialogo'
+import * as arma from '../stages/armar'
+import * as elige from '../stages/elegir'
+import { eligeIdioma, iniciaRegalo, repiteRegalo } from '../stages/regalo'
+import * as rev from '../stages/revelar'
+import { CARTUCHO_DE, limpia, olvida, TACTIL, useStore, useT, type JuegoId } from '../store'
+import { base as sinMarca, esTranslucido } from '../tonos'
 import { Boton, Cuadro } from './Cuadro'
-import { Icono } from './Icono'
+import { Icono, type NombreIcono } from './Icono'
+import { Tarjeta } from './Tarjeta'
 
+const JUEGOS: JuegoId[] = ['gatobra', 'cablebra']
 function Bloques({ v, n, nombre }: { v: number; n: number; nombre: string }) {
   return <div className="bloques" role="progressbar" aria-label={nombre} aria-valuenow={Math.round(v * 100)} aria-valuemin={0} aria-valuemax={100}>{Array.from({ length: n }, (_, i) => <i key={i} className={i < Math.round(v * n) ? 'lleno' : ''} data-t={Math.floor((i / n) * 4)} />)}</div>
 }
 
-function Regalo() { const b = useStore(s => s.barra); return <Cuadro><Bloques v={b} n={20} nombre="Cuánto falta para abrir el paquete" /></Cuadro> }
+function Idioma() {
+  return <section className="panel idioma" aria-label="Idioma / Language">
+    <button type="button" lang="es" onClick={() => { despierta(); eligeIdioma('es') }}><i className="cursor"><Icono n="flecha" /></i>Español</button>
+    <button type="button" lang="en" onClick={() => { despierta(); eligeIdioma('en') }}><i className="cursor"><Icono n="flecha" /></i>English</button>
+  </section>
+}
+
+function Regalo() { const b = useStore(s => s.barra), t = useT(); return <Cuadro><Bloques v={b} n={20} nombre={t('barra')} /></Cuadro> }
+
+/** Controles de la vista, como la cruceta de la consola. */
+function Vista({ solo }: { solo?: boolean }) {
+  const t = useT(), ensena = useStore(s => s.ensena), usa = (q: Parameters<typeof mueveVista>[0]) => { suena.menu(); arma.olvidaFoco(); if (q === 'todo') centra(); else mueveVista(q) }
+  const B = ({ q, i, n, e }: { q: Parameters<typeof mueveVista>[0]; i: NombreIcono; n: string; e?: boolean }) => <button type="button" className={'v-' + q} aria-label={n} title={n} onClick={() => usa(q)}><Icono n={i} espejo={e} /></button>
+  return <section className={`vista ${ensena ? 'ensena' : ''}`} aria-label={t('vista')}>
+    {!solo && <div className="cruz"><B q="sube" i="arriba" n={t('subir')} /><B q="izq" i="flecha" e n={t('girarIzq')} /><B q="todo" i="todo" n={t('centrar')} /><B q="der" i="flecha" n={t('girarDer')} /><B q="baja" i="abajo" n={t('bajar')} /></div>}
+    <div className="zoom"><B q="mas" i="mas" n={t('acercar')} /><B q="menos" i="menos" n={t('alejar')} /></div>
+  </section>
+}
 
 function Elegir() {
-  const { ranura, diseno, etiqueta, retoque, set, pinta } = useStore(), def = RANURA[ranura], cat = CATEGORIAS.find(c => c.ranuras.some(r => r.id === ranura))!
-  const val = diseno[def.id], i = def.opciones.findIndex(o => o.id === val), o = def.opciones[i]
-  const paso = (d: number) => g.eligeOpcion((Math.max(0, i) + d + def.opciones.length) % def.opciones.length)
-  const k = CATEGORIAS.indexOf(cat), ultima = k === CATEGORIAS.length - 1
-  const conAcabado = def.id === 'frente' || (def.id === 'atras' && diseno.atras !== 'igual'), tr = def.id === 'frente' ? diseno.frenteT : diseno.atrasT
+  const t = useT(), { ranura, diseno, retoque } = useStore(), def = RANURA[ranura], val = diseno[ranura], id = sinMarca(val), tr = esTranslucido(val), o = def.opciones.find(k => k.id === id)
   return (
     <section className="panel elegir">
-      <nav className="pestanas" aria-label="Categorías">{CATEGORIAS.map(c => <Boton key={c.id} activo={c === cat} aria-pressed={c === cat} onClick={() => g.eligeRanura(c.ranuras[0].id)}>{c.nombre}</Boton>)}</nav>
-      <div className="medio">
-        <div className="fila chicas">{cat.ranuras.map(r => <Boton key={r.id} tono="suave" activo={r.id === ranura} aria-pressed={r.id === ranura} onClick={() => g.eligeRanura(r.id)}>{r.nombre}</Boton>)}</div>
-        <div className="fila">
-          <div className="selector"><button type="button" aria-label="Anterior" onClick={() => paso(-1)}><Icono n="flecha" espejo /></button>
-            <i className="muestra">{(o?.tono ?? CARCASAS.find(c => c.id === diseno.frente)!.tono).slice(0, 3).map(c => <b key={c} style={{ background: c }} />)}</i>
-            <output>{o?.nombre ?? 'Igual que la frontal'}</output><button type="button" aria-label="Siguiente" onClick={() => paso(1)}><Icono n="flecha" /></button></div>
-          {conAcabado && val !== 'transparente' && <Boton tono="suave" activo={tr} aria-pressed={tr} onClick={() => { suena.menu(); pinta(def.id === 'frente' ? { frenteT: !tr } : { atrasT: !tr }) }}>Translúcida</Boton>}
-          {def.igual && <Boton tono="suave" activo={val === 'igual'} aria-pressed={val === 'igual'} onClick={() => { suena.menu(); pinta({ [def.id]: 'igual' }) }}>{def.id === 'tapa' ? 'Igual que la carcasa' : 'Igual que la frontal'}</Boton>}
-          {def.id === 'cartucho' && <label className="campo">Etiqueta<input value={etiqueta} maxLength={ETIQUETA_MAX} size={ETIQUETA_MAX} spellCheck={false} autoComplete="off" onChange={e => set({ etiqueta: limpia(e.target.value, ETIQUETA_MAX) })} /></label>}
-        </div>
+      <div className="cual">
+        <div className="selector"><button type="button" aria-label={t('anterior')} title={t('anterior')} onClick={() => elige.pasaRanura(-1)}><Icono n="flecha" espejo /></button><h1>{def.nombre[t.i]}</h1><button type="button" aria-label={t('siguiente')} title={t('siguiente')} onClick={() => elige.pasaRanura(1)}><Icono n="flecha" /></button></div>
+        {def.plastico && <div className="fila chicas" role="group" aria-label={t('acabado')}><Boton tono="suave" activo={!tr} aria-pressed={!tr} onClick={() => elige.eligeAcabado(false)}>{t('solido')}</Boton><Boton tono="suave" activo={tr} aria-pressed={tr} onClick={() => elige.eligeAcabado(true)}>{t('translucido')}</Boton></div>}
       </div>
-      <div className="acciones"><Boton onClick={() => g.sorprende()}>Sorpréndeme</Boton>
-        {ultima || retoque ? <Boton activo onClick={() => g.terminaElegir()}>{retoque ? 'Guardar colores' : 'Empezar a armar'}</Boton> : <Boton activo onClick={() => g.eligeRanura(CATEGORIAS[k + 1].ranuras[0].id)}>Siguiente</Boton>}</div>
+      <div className="paleta">
+        <div className={`muestras ${tr ? 'tramado' : ''}`} role="group" aria-label={t('color')}>{def.opciones.map(k => <button type="button" key={k.id} className={k.id === id ? 'activo' : ''} aria-pressed={k.id === id} aria-label={k.nombre[t.i]} title={k.nombre[t.i]} style={{ '--a': k.tono[0], '--b': k.tono[1], '--c': k.tono[2] } as React.CSSProperties} onClick={() => elige.eligeColor(k.id)}><i /></button>)}</div>
+        <div className="fila entre"><output>{o?.nombre[t.i]}{tr ? `, ${t('translucido').toLowerCase()}` : ''}</output>{def.grupo && <Boton tono="suave" onClick={() => elige.usaEnGrupo()}>{def.grupo.nombre[t.i]}</Boton>}</div>
+      </div>
+      <div className="acciones"><Boton onClick={() => elige.sorprende()}>{t('sorprende')}</Boton><Boton activo onClick={() => elige.terminaElegir()}>{t(retoque ? 'guardar' : 'aArmar')}</Boton></div>
     </section>
   )
 }
 
 function Armar() {
-  const { paso, puestas, ocupado, tornillo, dialogo } = useStore()
-  return <>
-    <header className="paso"><h1>{PASOS[paso].titulo}</h1><Bloques v={(paso - 1) / ULTIMO_PASO} n={ULTIMO_PASO} nombre={`Paso ${paso} de ${ULTIMO_PASO}`} /></header>
-    <Cuadro>
-      {!dialogo?.espera && <div className="fila entre">
-        {tornillo ? <span className="giro"><Bloques v={tornillo.p} n={12} nombre="Avance del tornillo" /><Boton onPointerDown={() => { despierta(); g.empiezaGiro(0, 0, false) }} onPointerUp={() => g.terminaGiro()} onPointerLeave={() => g.terminaGiro()} onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') g.empiezaGiro(0, 0, false) }} onKeyUp={() => g.terminaGiro()}>Mantén presionado</Boton></span> : <span className="cuenta">{puestas.length} de {ORDEN_IDS.length} piezas</span>}
-        <Boton tono="suave" disabled={ocupado} onClick={() => void g.armaPorMi()}>Armar por mí</Boton></div>}
-    </Cuadro>
-  </>
+  const t = useT(), s = useStore(), n = Math.round(avance(s) * TOTAL)
+  return <Cuadro pista={() => void arma.pideAyuda()}>
+    <div className="fila entre estado"><span className="cuenta"><Bloques v={avance(s)} n={15} nombre={t('avance')} /><span>{t('piezas', { a: n, b: TOTAL })}</span></span>{s.cerrada && <Boton activo disabled={s.ocupado} onClick={() => void arma.enciendela()}>{t('encender')}</Boton>}</div>
+  </Cuadro>
+}
+
+function Rotulo() {
+  const r = useStore(s => s.rotulo), t = useT(); if (!r) return null
+  const n = r.id === 'destornillador' ? t('destornillador') : PIEZA[r.id].nombre[t.i], l = n.replace(/^(el|la|los|las|un|una|the|an?) /i, '')
+  return <div className="rotulo" style={{ transform: `translate(${Math.round(Math.min(r.x + 16, innerWidth - 190))}px, ${Math.round(Math.max(8, r.y - 38))}px)` }}>{l.replace(/^./, c => c.toUpperCase())}</div>
 }
 
 function Nombre() {
-  const [n, setN] = useState(''), ref = useRef<HTMLInputElement>(null), listo = n.trim().length > 0
+  const t = useT(), [n, setN] = useState(''), ref = useRef<HTMLInputElement>(null), listo = n.trim().length > 0
   useEffect(() => { ref.current?.focus({ preventScroll: true }) }, [])
-  const manda = () => { if (listo) { suena.elige(); void g.confirmaNombre(n.trim()) } }
+  const manda = () => { if (listo) { suena.elige(); void rev.confirmaNombre(n.trim()) } }
   return (
     <form className="panel nombre" onSubmit={e => { e.preventDefault(); manda() }}>
-      <label htmlFor="nombre"><h1>¿Cómo te llamas?</h1><p>Tu nombre va grabado bajo la pantalla.</p></label>
+      <label htmlFor="nombre"><h1>{t('comoTeLlamas')}</h1><p>{t('nombreVa')}</p></label>
       <div className="casillas" onPointerDown={() => ref.current?.focus()}>
-        <input id="nombre" ref={ref} value={n} maxLength={NOMBRE_MAX} autoComplete="off" spellCheck={false} onChange={e => { const v = limpia(e.target.value, NOMBRE_MAX); setN(v); g.pruebaNombre(v); suena.boton(v.length) }} />
+        <input id="nombre" ref={ref} value={n} maxLength={NOMBRE_MAX} autoComplete="off" spellCheck={false} onChange={e => { const v = limpia(e.target.value, NOMBRE_MAX); setN(v); rev.pruebaNombre(v); suena.boton(v.length) }} />
         {Array.from({ length: NOMBRE_MAX }, (_, i) => <b key={i} aria-hidden className={i === Math.min(n.length, NOMBRE_MAX - 1) ? 'aqui' : ''}>{n[i]?.toUpperCase() ?? ''}</b>)}
       </div>
-      <Boton activo={listo} disabled={!listo} onClick={manda}>Grabar mi nombre</Boton>
+      <Boton activo={listo} disabled={!listo} onClick={manda}>{t('grabar')}</Boton>
     </form>
   )
 }
 
-function descarga(nombre: string) {
-  suena.foto(); const f = motor.tubo!.foto(motor.gl!, 5), M = 60, P = 130, c = document.createElement('canvas'); c.width = f.width + M * 2; c.height = f.height + M + P
-  const x = c.getContext('2d')!; x.imageSmoothingEnabled = false; x.fillStyle = '#12380f'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#fff'; x.fillRect(M - 10, M - 10, f.width + 20, f.height + 20); x.drawImage(f, M, M)
-  const t = document.createElement('canvas'); t.width = 320; t.height = 16; letras(t.getContext('2d')!, nombre ? `Consola de ${nombre}` : 'Mi consola', 0, 4, '#ffffff'); x.drawImage(t, M, f.height + M + 30, 320 * 5, 16 * 5)
-  const a = document.createElement('a'); a.download = `consola${nombre ? '-' + nombre.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-') : ''}.png`; a.href = c.toDataURL('image/png'); a.click()
-}
-async function comparte(avisa: (t: string) => void) {
-  suena.elige(); const url = g.linkCompartido(); const tactil = matchMedia('(pointer: coarse)').matches
-  try { if (tactil && navigator.share) { await navigator.share({ title: 'Mi consola', url }); return } } catch (e) { if ((e as Error).name === 'AbortError') return }
-  try { await navigator.clipboard.writeText(url); avisa('Link copiado. Quien lo abra verá tu consola, sin el mensaje.') } catch { avisa('No se pudo copiar. Este es el link: ' + url) }
-}
-
 function Libre() {
-  const { explota, nombre, visita, set } = useStore(), [aviso, setAviso] = useState(''), N = 16
-  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 6000); return () => clearTimeout(t) }, [aviso])
-  const antes = useRef(0)
+  const t = useT(), s = useStore(), { explota, nombre, visita, records, ocupado, set } = s, N = 16, antes = useRef(0), mejor = JUEGOS.find(j => CARTUCHO_DE[j] === cartuchoPuesto(s) && records[j]) ?? JUEGOS.find(j => records[j])
   return (
     <section className="panel libre">
-      <p className="ayuda" role="status">{aviso || 'Gírala, acércala y prueba la cruceta y los botones.'}</p>
+      <p className="ayuda" role="status">{visita && mejor && nombre ? t('reto', { x: nombre, p: records[mejor], j: NOMBRE_JUEGO[mejor][0] + NOMBRE_JUEGO[mejor].slice(1).toLowerCase() }) : t('libre')}</p>
+      <div className="cartuchos">{JUEGOS.map(j => { const d = RANURA[CARTUCHO_DE[j] as 'cartucho' | 'cartucho2'], v = s.diseno[d.id], c = d.opciones.find(o => o.id === sinMarca(v))!.tono; return <button key={j} type="button" disabled={ocupado} className="cartucho" style={{ '--a': c[0], '--b': c[1], '--c': c[2] } as React.CSSProperties} onClick={() => void rev.juega(j)}><i className="ficha" data-j={j} aria-hidden /><span><b>{t('jugarA', { x: NOMBRE_JUEGO[j][0] + NOMBRE_JUEGO[j].slice(1).toLowerCase() })}</b><small>{records[j] ? `${t('record')}: ${records[j]}` : t('sinRecord')}</small></span></button> })}</div>
       <div className="fila entre">
-        <label className="corredera"><span>Separar piezas</span>
-          <span className="pista"><Bloques v={explota} n={N} nombre="Separación" /><input type="range" min={0} max={N} step={1} value={Math.round(explota * N)} aria-label="Separar piezas" onChange={e => { const v = +e.target.value / N; suena.menu(); if (antes.current < 0.3 && v >= 0.3) suena.noche(true); if (antes.current >= 0.3 && v < 0.3) suena.noche(false); if (antes.current === 0 && v > 0) g.inclinaSiHaceFalta(); antes.current = v; set({ explota: v }) }} /></span></label>
-        <div className="fila chicas"><Boton tono="suave" onClick={() => { suena.menu(); g.vista('frente') }}>Frente</Boton><Boton tono="suave" onClick={() => { suena.menu(); g.vista('atras') }}>Atrás</Boton><Boton tono="suave" onClick={() => { suena.menu(); g.vista('isometrica') }}>Acostada</Boton></div>
+        <label className="corredera"><span>{t('separar')}</span>
+          <span className="pista"><Bloques v={explota} n={N} nombre={t('separar')} /><input type="range" min={0} max={N} step={1} value={Math.round(explota * N)} aria-label={t('separar')} onChange={e => { const v = +e.target.value / N; suena.menu(); if (antes.current < 0.3 && v >= 0.3) suena.noche(true); if (antes.current >= 0.3 && v < 0.3) suena.noche(false); if (antes.current === 0 && v > 0) rev.inclinaSiHaceFalta(); antes.current = v; set({ explota: v }) }} /></span></label>
+        <div className="fila chicas"><Boton tono="suave" onClick={() => { suena.menu(); rev.vista('frente') }}>{t('frente')}</Boton><Boton tono="suave" onClick={() => { suena.menu(); rev.vista('atras') }}>{t('atras')}</Boton><Boton tono="suave" onClick={() => { suena.menu(); rev.vista('isometrica') }}>{t('acostada')}</Boton></div>
       </div>
       <div className="fila">
-        <Boton onClick={() => { descarga(nombre); setAviso('Imagen descargada.') }}>Descargar imagen</Boton>
-        {!visita && <Boton onClick={() => { set({ retoque: true }); g.iniciaElegir() }}>Cambiar colores</Boton>}
-        <Boton onClick={() => void comparte(setAviso)}>Compartir</Boton>
-        {!visita && <Boton onClick={() => g.releeMensaje()}>Leer el mensaje</Boton>}
+        <Boton activo onClick={() => { suena.elige(); set({ tarjeta: mejor ?? 'gatobra' }) }}>{t('compartir')}</Boton>
+        {!visita && <Boton onClick={() => { set({ retoque: true }); elige.iniciaElegir() }}>{t('cambiarColores')}</Boton>}
+        {!visita && <Boton onClick={() => rev.releeMensaje()}>{t('leerMensaje')}</Boton>}
       </div>
     </section>
   )
 }
 
+function Juego() {
+  const t = useT(), p = useStore(s => s.partida), r = useStore(s => s.records), set = useStore(s => s.set); if (!p) return null
+  const g = p.juego === 'gatobra', { completa } = rev.tomaJuego(true)
+  return <section className={`panel juego ${p.fin ? 'fin' : ''}`}>
+    <p role="status">{p.fin ? p.nuevo ? t('nuevoRecord', { p: p.puntos }) : t('hiciste', { p: p.puntos, r: r[p.juego] }) : t(TACTIL ? g ? 'dedosGatobra' : 'dedosCablebra' : g ? 'teclasGatobra' : 'teclasCablebra')}</p>
+    <div className="fila">{p.fin && <><Boton activo onClick={() => rev.otraVez()}>{t('otraVez')}</Boton>{r[p.juego] > 0 && <Boton onClick={() => { suena.elige(); set({ tarjeta: p.juego }) }}>{t('compartirRecord')}</Boton>}</>}
+      {!completa && !p.fin && <Boton tono="suave" onClick={() => rev.cambiaToma()}>{t(p.cerca ? 'consolaCompleta' : 'acercarPantalla')}</Boton>}<Boton tono="suave" onClick={() => rev.sale()}>{t('salir')}</Boton></div>
+  </section>
+}
+
 function Esquina() {
-  const { silencio, visita, set } = useStore(), [ask, setAsk] = useState(false)
+  const t = useT(), { silencio, visita, etapa, idioma, set } = useStore(), [ask, setAsk] = useState(false)
+  if (etapa === 'idioma') return null
+  const otro = idioma === 'es' ? 'en' : 'es'
   return <>
     <div className="esquina">
-      {!visita && <button type="button" className="icon" aria-label="Empezar de nuevo" title="Empezar de nuevo" onClick={() => { suena.menu(); setAsk(true) }}><Icono n="volver" /></button>}
-      <button type="button" className="icon" aria-label={silencio ? 'Activar sonido' : 'Silenciar'} aria-pressed={silencio} title={silencio ? 'Activar sonido' : 'Silenciar'} onClick={() => { despierta(); set({ silencio: !silencio }); silencia(!silencio) }}><Icono n={silencio ? 'mudo' : 'sonido'} /></button>
+      <button type="button" className="icon" lang={otro} aria-label={t('idioma')} title={t('idioma')} onClick={() => { suena.menu(); set({ idioma: otro }); if (etapa === 'regalo') repiteRegalo(); else if (etapa === 'armar' && !useStore.getState().dialogo?.espera) calla() }}><b>{otro.toUpperCase()}</b></button>
+      {!visita && etapa !== 'regalo' && <button type="button" className="icon" aria-label={t('reiniciar')} title={t('reiniciar')} onClick={() => { suena.menu(); setAsk(true) }}><Icono n="volver" /></button>}
+      <button type="button" className="icon" aria-label={t(silencio ? 'sonar' : 'silenciar')} aria-pressed={silencio} title={t(silencio ? 'sonar' : 'silenciar')} onClick={() => { despierta(); set({ silencio: !silencio }); silencia(!silencio) }}><Icono n={silencio ? 'mudo' : 'sonido'} /></button>
     </div>
-    {ask && <div className="velo"><section className="panel pregunta" role="alertdialog" aria-label="Empezar de nuevo"><p>¿Empezar de nuevo? Vuelves al paquete cerrado y se borra tu nombre.</p>
-      <div className="fila"><Boton activo autoFocus onClick={() => setAsk(false)}>Seguir aquí</Boton><Boton onClick={() => { setAsk(false); olvida(); set({ nombre: '' }); g.iniciaRegalo() }}>Empezar de nuevo</Boton></div></section></div>}
+    {ask && <div className="velo"><section className="panel pregunta" role="alertdialog" aria-label={t('reiniciar')}><p>{t('preguntaReinicio')}</p>
+      <div className="fila"><Boton activo autoFocus onClick={() => setAsk(false)}>{t('seguirAqui')}</Boton><Boton onClick={() => { setAsk(false); suena.calla(); olvida(); set({ nombre: '' }); iniciaRegalo() }}>{t('reiniciar')}</Boton></div></section></div>}
   </>
 }
 
 export function Interfaz() {
-  const etapa = useStore(s => s.etapa), fin = useStore(s => s.fin)
+  const etapa = useStore(s => s.etapa), fin = useStore(s => s.fin), tarjeta = useStore(s => s.tarjeta)
   return (
-    <main className={`ui e-${etapa}`}>
+    <main className={`ui e-${etapa} f-${fin}`}>
       <Esquina />
+      {etapa === 'armar' && <Rotulo />}
       <div className="abajo">
+        {etapa === 'idioma' && <Idioma />}
         {etapa === 'regalo' && <Regalo />}
-        {etapa === 'elegir' && <Elegir />}
-        {etapa === 'armar' && <Armar />}
-        {etapa === 'revelar' && (fin === 'nombre' ? <Nombre /> : fin === 'libre' ? <Libre /> : <Cuadro />)}
+        {etapa === 'elegir' && <><Vista /><Elegir /></>}
+        {etapa === 'armar' && <><Armar /><Vista /></>}
+        {etapa === 'revelar' && (fin === 'nombre' ? <Nombre /> : fin === 'libre' ? <><Vista solo /><Libre /></> : fin === 'juego' ? <Juego /> : <Cuadro />)}
       </div>
+      {tarjeta && <Tarjeta />}
     </main>
   )
 }

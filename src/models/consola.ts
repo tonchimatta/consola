@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { PiezaId } from '../parts'
-import { PIEZA } from '../parts'
+import { PIEZA, PILAS, POLO } from '../parts'
 import { caja, capsula, cil, cilY, circulo, con, cruz, ext, poli, rr, une, type Trozo } from './geo'
 
 /* Geometría procedural de cada pieza, en coordenadas de la consola terminada.
@@ -16,7 +16,7 @@ const ANG = 0.49 // inclinación de A/B, Start y Select
 const modelos: Record<string, () => Trozo[]> = {
   carcasaFrontal() {
     const frente = con(contorno(),
-      rr(-2.7, 0.8, 2.6, 5.5, 0.1), cruz(-2.8, -2.7, 1.24, 0.5), circulo(1.8, -3.17, 0.66), circulo(3.25, -2.4, 0.66),
+      rr(-2.78, 0.66, 2.68, 5.64, 0.1), cruz(-2.8, -2.7, 1.24, 0.5), circulo(1.8, -3.17, 0.66), circulo(3.25, -2.4, 0.66),
       capsula(-0.95, -5.5, 1.1, 0.22, ANG), capsula(0.5, -5.5, 1.1, 0.22, ANG),
       ...[0, 1, 2, 3, 4, 5].map(i => capsula(1.5 + i * 0.44, -6.45 + i * 0.2, 1.3, 0.12, 2.05)))
     const t: Trozo[] = [
@@ -56,23 +56,30 @@ const modelos: Record<string, () => Trozo[]> = {
       { g: caja(-3.2, 1.4, -1.4, -3.05, 7.1, -0.62), pal: 0, sub: 2 }, { g: caja(3.05, 1.4, -1.4, 3.2, 7.1, -0.62), pal: 0, sub: 2 }, { g: caja(-3.2, 1.35, -1.4, 3.2, 1.5, -0.62), pal: 0, sub: 2 },
       { g: caja(-3.3, -1.3, -1.4, 3.3, -1.15, -0.55), pal: 0, sub: 3 }, { g: caja(-3.3, -6.9, -1.4, 3.3, -6.75, -0.55), pal: 0, sub: 3 },
       { g: caja(-3.3, -6.8, -1.4, -3.15, -1.2, -0.55), pal: 0, sub: 3 }, { g: caja(3.15, -6.8, -1.4, 3.3, -1.2, -0.55), pal: 0, sub: 3 },
-      { g: caja(-2.7, -6.75, -1.3, -1.5, -6.6, -0.5), pal: 3, sub: 4 }, { g: caja(-0.6, -6.75, -1.3, 0.6, -6.6, -0.5), pal: 3, sub: 4 }, { g: caja(1.5, -6.75, -1.3, 2.7, -6.6, -0.5), pal: 3, sub: 4 },
+      // fondo del compartimiento de pilas y separadores
+      { g: caja(-3.16, -6.76, -0.2, 3.16, -1.28, -0.12), pal: 4, sub: 8 },
+      ...[-1.4, 0, 1.4].map((x, i) => ({ g: caja(x - 0.05, -6.62, -0.62, x + 0.05, -1.34, -0.18), pal: 2, sub: 40 + i })),
     ]
     for (let i = 0; i < 7; i++) for (const l of [-1, 1]) t.push({ g: caja(l * 4.45, -4.3 + i * 0.42, -1.25, l * 4.58, -4.12 + i * 0.42, -0.3), pal: 1, sub: 7 })
+    PILAS.forEach((id, i) => { // en cada carril: resorte en el negativo, contacto en el positivo y su marca en el fondo
+      const x = PIEZA[id].final[0], s = POLO[id] ? -1 : 1, y = (d: number) => -4.05 + s * d, c = (a: number, b: number, w: number, z0: number, z1: number, sub: number) => t.push({ g: caja(x - w, Math.min(y(a), y(b)), z0, x + w, Math.max(y(a), y(b)), z1), pal: 3, sub })
+      for (let k = 0; k < 3; k++) { const a = y(-2.58 + k * 0.16); t.push({ g: cilY(x, -0.86, 0.46 - k * 0.09, a - 0.045, a + 0.045, 0.46 - k * 0.09, 12), pal: 3, sub: 10 + i * 4 + k }) }
+      c(2.5, 2.68, 0.42, -1.3, -0.42, 13 + i * 4); c(1.72, 1.86, 0.34, -0.24, -0.19, 26 + i); c(1.45, 2.13, 0.08, -0.24, -0.19, 26 + i); c(-1.72, -1.86, 0.34, -0.24, -0.19, 30 + i)
+    })
     for (const [x, y] of postes) t.push({ g: ext(con(circulo(x, y, 0.52), circulo(x, y, 0.3)), -1.4, -0.12, 0, 5), pal: 0, sub: 5 })
     return t
   },
   lente() {
     return [
-      { g: ext(con(rr(-3.9, 0.3, 3.9, 6.15, [0.35, 0.35, 1.5, 0.35]), rr(-2.5, 0.98, 2.4, 5.32, 0.08)), 1.58, 1.74), pal: 0, sub: 0 },
-      { g: ext(con(rr(-2.62, 0.86, 2.52, 5.44, 0.1), rr(-2.5, 0.98, 2.4, 5.32, 0.08)), 1.7, 1.752), pal: 1, sub: 0 },
+      { g: ext(con(rr(-3.9, 0.3, 3.9, 6.15, [0.35, 0.35, 1.5, 0.35]), rr(-2.63, 0.8, 2.53, 5.5, 0.04)), 1.58, 1.74), pal: 0, sub: 0 },
+      { g: ext(con(rr(-2.75, 0.68, 2.65, 5.62, 0.1), rr(-2.63, 0.8, 2.53, 5.5, 0.04)), 1.7, 1.752), pal: 1, sub: 0 },
       { g: caja(-3.42, 3.5, 1.7, -3.0, 3.92, 1.8), pal: 2, sub: 2 },
     ]
   },
   pantalla() {
     return [
-      { g: ext(rr(-2.85, 0.6, 2.75, 5.7, 0.1), 1.02, 1.2), pal: 1, sub: 0 },
-      { g: caja(-2.6, 0.88, 1.18, 2.5, 5.42, 1.56), pal: 0, sub: 1 },
+      { g: ext(rr(-2.95, 0.55, 2.85, 5.75, 0.1), 1.02, 1.2), pal: 1, sub: 0 },
+      { g: caja(-2.7, 0.74, 1.18, 2.6, 5.56, 1.56), pal: 0, sub: 1 },
       { g: caja(-1.6, 0.35, 1.04, 1.5, 0.65, 1.1), pal: 2, sub: 2 },
     ]
   },
@@ -163,33 +170,35 @@ function boton(x: number, y: number): Trozo[] {
 function largo(x: number): Trozo[] {
   return [{ g: ext(capsula(x, -5.5, 1.36, 0.3, ANG), 1.14, 1.27), pal: 0, sub: 0 }, { g: ext(capsula(x, -5.5, 0.98, 0.16, ANG), 1.2, 1.8, 0.03), pal: 0, sub: 1 }]
 }
-function bateria(x: number, i: number): Trozo[] {
-  const p = i % 2 ? -1 : 1, y = -4.05
+/** Todas las pilas son iguales, con el positivo hacia arriba; la vuelta se la da quien arma. */
+function bateria(x: number): Trozo[] {
+  const y = -4.05
   return [
-    { g: cilY(x, -0.86, 0.6, y - 2.45, y + 2.45), pal: 0, sub: 0 },
-    { g: cilY(x, -0.86, 0.615, p > 0 ? y + 1.2 : y - 2.46, p > 0 ? y + 2.46 : y - 1.2), pal: 1, sub: 1 },
-    { g: cilY(x, -0.86, 0.22, p > 0 ? y + 2.4 : y - 2.68, p > 0 ? y + 2.68 : y - 2.4), pal: 2, sub: 2 },
+    { g: cilY(x, -0.86, 0.6, y - 2.1, y + 2.1), pal: 0, sub: 0 }, { g: cilY(x, -0.86, 0.612, y + 0.95, y + 2.11), pal: 1, sub: 1 },
+    { g: cilY(x, -0.86, 0.24, y + 2.08, y + 2.36), pal: 2, sub: 2 }, { g: cilY(x, -0.86, 0.5, y - 2.16, y - 2.08), pal: 2, sub: 3 },
   ]
 }
 
 const cache = new Map<string, THREE.BufferGeometry>()
 export function geometria(id: PiezaId): THREE.BufferGeometry {
-  const clave = PIEZA[id].tornillo ? 'tornillo' : id
+  const clave = PIEZA[id].tornillo ? 'tornillo' : id.startsWith('bat') ? 'pila' : id === 'cartucho2' ? 'cartucho' : id
   let g = cache.get(clave)
   if (!g) {
     if (clave === 'tornillo') g = une(modelos.tornillo())
-    else if (id.startsWith('bat')) { const i = +id[3] - 1; g = une(bateria(PIEZA[id].final[0], i), PIEZA[id].final) }
-    else g = une(modelos[id](), PIEZA[id].final)
+    else if (clave === 'pila') g = une(bateria(PIEZA[id].final[0]), PIEZA[id].final)
+    else g = une(modelos[clave](), PIEZA[id].final)
     cache.set(clave, g)
   }
   return g
 }
 
+const ESTRIAS = [[-2.2, 6.75, 2.2, 6.75], [-2.2, 7.05, 2.2, 7.05], [-2.2, 7.32, 2.2, 7.32]]
 /** Líneas de un pixel dibujadas sobre la cara de la pieza [x0, y0, x1, y1], en coordenadas de la consola. */
 export const LINEAS: Partial<Record<PiezaId, { cara: number; oscuro?: boolean; seg: number[][] }>> = {
   carcasaFrontal: { cara: 1, seg: [[-4.42, 6.62, 4.42, 6.62], [-3.85, 6.62, -3.85, 7.32], [3.85, 6.62, 3.85, 7.32]] },
   lente: { cara: 1, seg: [[-3.4, 5.78, -1.7, 5.78], [2.3, 5.78, 3.4, 5.78], [-1.4, 5.78, -0.9, 5.78], [-0.6, 5.78, -0.3, 5.78], [0, 5.78, 1.2, 5.78], [1.5, 5.78, 2, 5.78], [-3.45, 3.1, -2.95, 3.1]] },
   tapa: { cara: -1, oscuro: true, seg: [[-2.2, -2.2, 2.2, -2.2], [-2.2, -2.7, 2.2, -2.7], [-2.2, -3.2, 2.2, -3.2], [-2.2, -3.7, 2.2, -3.7], [-0.6, -1.75, 0, -1.55], [0, -1.55, 0.6, -1.75]] },
-  cartucho: { cara: -1, oscuro: true, seg: [[-2.2, 6.75, 2.2, 6.75], [-2.2, 7.05, 2.2, 7.05], [-2.2, 7.32, 2.2, 7.32]] },
+  cartucho: { cara: -1, oscuro: true, seg: ESTRIAS }, cartucho2: { cara: -1, oscuro: true, seg: ESTRIAS },
+  ...Object.fromEntries(PILAS.map(id => { const x = PIEZA[id].final[0]; return [id, { cara: -1, oscuro: true, seg: [[x - 0.22, -2.5, x + 0.22, -2.5], [x, -2.72, x, -2.28], [x - 0.22, -5.6, x + 0.22, -5.6]] }] })),
   carcasaTrasera: { cara: -1, seg: [[-2.6, 0.9, 2.6, 0.9]] },
 }

@@ -1,106 +1,109 @@
 import { create } from 'zustand'
-import { BOTONES, CARCASAS, DISENO_INICIAL, ETIQUETA, ETIQUETA_MAX, LENTES, NOMBRE, NOMBRE_MAX, PANTALLAS, TORNILLOS, type Opcion } from './config'
-import { ORDEN_IDS, PIEZA, PIEZAS, ULTIMO_PASO, type PiezaId, type Ranura } from './parts'
-import type { Diseno } from './tonos'
+import { DISENO_INICIAL, NOMBRE, NOMBRE_MAX, type Idioma } from './config'
+import { CARTUCHOS, PIEZA, RANURAS, SUELTAS, TP, TT, type PiezaId, type Ranura } from './parts'
+import type { Armado } from './reglas'
+import { lee, TX, type Clave } from './textos'
+import { base, esTranslucido, type Diseno } from './tonos'
 
-export type Etapa = 'regalo' | 'elegir' | 'armar' | 'revelar'
+export type Etapa = 'idioma' | 'regalo' | 'elegir' | 'armar' | 'revelar'
+export type JuegoId = 'gatobra' | 'cablebra'
+export const CARTUCHO_DE: Record<JuegoId, PiezaId> = { gatobra: 'cartucho', cablebra: 'cartucho2' }
+export const JUEGO_DE = { cartucho: 'gatobra', cartucho2: 'cablebra' } as Record<PiezaId, JuegoId>
 
-/* Diseño en la URL: una letra por opción, en un orden fijo. */
-const LISTAS: [keyof Diseno, Opcion[]][] = [
-  ['frente', CARCASAS], ['atras', CARCASAS], ['lente', LENTES], ['pantalla', PANTALLAS], ['cruceta', BOTONES], ['a', BOTONES], ['b', BOTONES],
-  ['ss', BOTONES], ['membranas', BOTONES], ['tapa', CARCASAS], ['tornillos', TORNILLOS], ['cartucho', BOTONES]]
-export const codifica = (d: Diseno) =>
-  LISTAS.map(([k, l]) => { const i = l.findIndex(o => o.id === d[k]); return i < 0 ? 'z' : i.toString(36) }).join('') + (d.frenteT ? 1 : 0) + (d.atrasT ? 1 : 0)
+/* Diseño en la URL: un carácter por pieza, en el orden de RANURAS. */
+export const codifica = (d: Diseno) => RANURAS.map(r => { const i = Math.max(0, r.opciones.findIndex(o => o.id === base(d[r.id]))); return (i + (esTranslucido(d[r.id]) ? r.opciones.length : 0)).toString(36) }).join('')
 export function decodifica(t: string | null): Diseno | null {
-  if (!t || t.length !== LISTAS.length + 2) return null
-  const d: Record<string, unknown> = { ...DISENO_INICIAL }
-  LISTAS.forEach(([k, l], i) => { d[k] = t[i] === 'z' ? 'igual' : (l[parseInt(t[i], 36)]?.id ?? DISENO_INICIAL[k]) })
-  if (d.frente === 'igual') d.frente = DISENO_INICIAL.frente
-  d.frenteT = t[LISTAS.length] === '1'; d.atrasT = t[LISTAS.length + 1] === '1'
-  return d as Diseno
+  if (!t || t.length !== RANURAS.length) return null
+  const d = { ...DISENO_INICIAL }
+  for (const [k, r] of RANURAS.entries()) { const i = parseInt(t[k], 36), l = r.opciones.length; if (!(i >= 0 && i < l * (r.plastico ? 2 : 1))) return null; d[r.id] = r.opciones[i % l].id + (i >= l ? '*' : '') }
+  return d
 }
+export const limpia = (t: string, n: number) => [...t.normalize('NFC')].filter(c => /[\p{L}\p{N} .,!?¡¿'&+\-]/u.test(c)).join('').slice(0, n)
 
-const limpia = (t: string, n: number) => [...t.normalize('NFC')].filter(c => /[\p{L}\p{N} .,!?¡¿'&+\-]/u.test(c)).join('').slice(0, n)
-
-type Estado = {
+export type Records = Record<JuegoId, number>
+type Estado = Armado & {
+  idioma: Idioma | null
   etapa: Etapa
   diseno: Diseno
   nombre: string
-  etiqueta: string
-  puestas: PiezaId[]
-  paso: number
   barra: number
   ranura: Ranura
   silencio: boolean
   /** Abierta desde un link compartido: muestra la consola sin el mensaje. */
   visita: boolean
   ocupado: boolean
-  pista: boolean
-  limpio: boolean
   /** Cuadro de diálogo. `espera`: hay que tocar o elegir para seguir. */
   dialogo: { texto: string; opciones?: string[]; espera: boolean; n: number; carta?: boolean } | null
-  tornillo: { id: PiezaId; p: number } | null
-  fin: 'sube' | 'nombre' | 'graba' | 'mensaje' | 'libre'
+  fin: 'sube' | 'nombre' | 'graba' | 'mensaje' | 'libre' | 'juego'
   explota: number
   /** Eligiendo colores con la consola ya armada. */
   retoque: boolean
-  aviso: string
+  /** Nombre de la pieza bajo el cursor. */
+  rotulo: { id: PiezaId | 'destornillador'; x: number; y: number } | null
+  /** Enseñando los controles de la vista. */
+  ensena: boolean
+  /** Partida en curso o recién terminada. */
+  partida: { juego: JuegoId; fin: boolean; puntos: number; nuevo: boolean; cerca: boolean } | null
+  records: Records
+  tarjeta: JuegoId | null
   set: (p: Partial<Estado>) => void
   pinta: (p: Partial<Diseno>) => void
-  coloca: (id: PiezaId) => void
 }
 
-const LLAVE = 'consola-taller-v1'
+const LLAVE = 'consola-taller-v2', LLAVE_R = 'consola-records'
 const url = new URLSearchParams(location.hash.slice(1))
 const deUrl = decodifica(url.get('c'))
 const visita = url.get('v') === '1' && !!deUrl
-let guardado: Partial<Estado> = {}
-try { guardado = JSON.parse(localStorage.getItem(LLAVE) ?? '{}') } catch { /* sin almacenamiento */ }
-if (visita) guardado = {}
+const lee1 = <T,>(k: string): Partial<T> => { try { return JSON.parse(localStorage.getItem(k) ?? '{}') as Partial<T> } catch { return {} } }
+const guarda1 = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* sin almacenamiento */ } }
+const guardado = visita ? {} as Partial<Estado> : lee1<Estado>(LLAVE)
+const idioma = (guardado.idioma ?? lee1<{ idioma: Idioma }>(LLAVE).idioma ?? null) as Idioma | null
+
+const CERO: Records = { gatobra: 0, cablebra: 0 }
+export const VACIO: Armado = { puestas: [], arriba: true, cerrada: false, sale: {}, vuelta: { bat1: 1, bat2: 0, bat3: 0, bat4: 0 }, limpios: [] }
+/** La consola terminada, con el cartucho indicado. */
+export const COMPLETA = (c: PiezaId = 'cartucho'): Armado => ({ puestas: SUELTAS.filter(id => !CARTUCHOS.includes(id) || id === c), arriba: true, cerrada: true, sale: Object.fromEntries([...TP, ...TT].map(t => [t, 0])), vuelta: { bat1: 0, bat2: 1, bat3: 0, bat4: 1 }, limpios: [...CARTUCHOS] })
+const recordsDe = (n: string): Records => ({ ...CERO, ...(lee1<Record<string, Records>>(LLAVE_R)[n.toUpperCase()] ?? {}) })
+const nombre0 = limpia(visita ? url.get('n') ?? '' : guardado.nombre ?? NOMBRE, NOMBRE_MAX)
+const entero = (t: string | null) => Math.max(0, Math.min(9999999, Math.floor(Number(t)) || 0))
 
 export const useStore = create<Estado>((set, get) => ({
-  etapa: visita ? 'revelar' : guardado.etapa ?? 'regalo',
+  ...VACIO,
+  ...(visita ? COMPLETA(url.get('j') === '2' ? 'cartucho2' : 'cartucho') : { ...VACIO, puestas: (guardado.puestas ?? []).filter(i => PIEZA[i]), arriba: guardado.arriba ?? true, cerrada: guardado.cerrada ?? false, sale: guardado.sale ?? {}, vuelta: guardado.vuelta ?? VACIO.vuelta, limpios: guardado.limpios ?? [] }),
+  idioma,
+  etapa: !idioma ? 'idioma' : visita ? 'revelar' : guardado.etapa ?? 'regalo',
   diseno: deUrl ?? { ...DISENO_INICIAL, ...(guardado.diseno ?? {}) },
-  nombre: limpia(visita ? url.get('n') ?? '' : guardado.nombre ?? NOMBRE, NOMBRE_MAX),
-  etiqueta: limpia(visita ? url.get('e') ?? ETIQUETA : guardado.etiqueta ?? ETIQUETA, ETIQUETA_MAX),
-  puestas: visita ? [...ORDEN_IDS] : (guardado.puestas ?? []).filter(i => PIEZA[i]),
-  paso: guardado.paso ?? 1,
-  barra: 0,
-  ranura: 'frente',
-  silencio: guardado.silencio ?? false,
-  visita,
-  ocupado: false,
-  pista: false,
-  limpio: guardado.limpio ?? false,
-  dialogo: null,
-  tornillo: null,
-  fin: 'sube',
-  explota: 0,
-  retoque: guardado.retoque ?? false,
-  aviso: '',
+  nombre: nombre0,
+  barra: 0, ranura: 'frente', silencio: guardado.silencio ?? false, visita, ocupado: false, dialogo: null, fin: 'sube', explota: 0,
+  retoque: guardado.retoque ?? false, rotulo: null, ensena: false, partida: null,
+  records: visita ? { gatobra: entero(url.get('g')), cablebra: entero(url.get('b')) } : recordsDe(nombre0),
+  tarjeta: null,
   set: p => set(p),
   pinta: p => set({ diseno: { ...get().diseno, ...p } }),
-  coloca: id => { if (!get().puestas.includes(id)) set({ puestas: [...get().puestas, id] }) },
 }))
 export const estado = () => useStore.getState()
-export { limpia }
 
 useStore.subscribe((s, a) => {
+  if (s.idioma !== a.idioma && s.idioma) { document.documentElement.lang = s.idioma; document.title = TX.titulo[s.idioma] }
   if (s.visita) return
-  if (s.diseno !== a.diseno) {
-    const h = new URLSearchParams(location.hash.slice(1)); h.set('c', codifica(s.diseno))
-    history.replaceState(null, '', '#' + h.toString())
-  }
-  if (s.etapa !== a.etapa || s.diseno !== a.diseno || s.nombre !== a.nombre || s.etiqueta !== a.etiqueta || s.puestas !== a.puestas || s.paso !== a.paso || s.silencio !== a.silencio || s.limpio !== a.limpio)
-    try { localStorage.setItem(LLAVE, JSON.stringify({ etapa: s.etapa, diseno: s.diseno, nombre: s.nombre, etiqueta: s.etiqueta, puestas: s.puestas, paso: s.paso, silencio: s.silencio, limpio: s.limpio, retoque: s.retoque })) } catch { /* sin almacenamiento */ }
+  if (s.diseno !== a.diseno) { const h = new URLSearchParams(location.hash.slice(1)); h.set('c', codifica(s.diseno)); history.replaceState(null, '', '#' + h.toString()) }
+  if (s.nombre !== a.nombre) s.set({ records: recordsDe(s.nombre) })
+  const K = ['idioma', 'etapa', 'diseno', 'nombre', 'puestas', 'arriba', 'cerrada', 'sale', 'vuelta', 'limpios', 'silencio', 'retoque'] as const
+  if (K.some(k => s[k] !== a[k])) guarda1(LLAVE, Object.fromEntries(K.map(k => [k, k === 'etapa' && s.etapa === 'idioma' ? 'regalo' : s[k]])))
 })
-export const olvida = () => { try { localStorage.removeItem(LLAVE) } catch { /* nada */ } }
+if (idioma) { document.documentElement.lang = idioma; document.title = TX.titulo[idioma] }
 
-/** Piezas que se pueden tomar ahora mismo. */
-export function disponibles(s = estado()): PiezaId[] {
-  if (s.etapa !== 'armar' || s.ocupado || s.paso > ULTIMO_PASO) return []
-  const faltan = PIEZAS.filter(p => p.paso === s.paso && !s.puestas.includes(p.id))
-  const min = Math.min(...faltan.map(p => p.orden ?? 0))
-  return faltan.filter(p => (p.orden ?? 0) === min).map(p => p.id)
+/** Guarda el puntaje si es el mejor. Devuelve si es un récord nuevo. */
+export function anota(j: JuegoId, puntos: number): boolean {
+  const s = estado(); if (puntos <= s.records[j]) return false
+  const r = { ...s.records, [j]: puntos }; s.set({ records: r })
+  if (!s.visita && s.nombre) guarda1(LLAVE_R, { ...lee1<Record<string, Records>>(LLAVE_R), [s.nombre.toUpperCase()]: r }); return true
 }
+export const olvida = () => { const { idioma: i, silencio } = estado(); guarda1(LLAVE, { idioma: i, silencio }) }
 export const reducido = matchMedia('(prefers-reduced-motion: reduce)').matches
+export const TACTIL = matchMedia('(pointer: coarse)').matches
+
+export const idiomaActual = (): Idioma => estado().idioma ?? (navigator.language.startsWith('es') ? 'es' : 'en')
+export const t = (k: Clave, v?: Record<string, string | number>) => lee(TX[k], idiomaActual(), v)
+/** Textos que se actualizan solos al cambiar el idioma. */
+export function useT() { const i = useStore(s => s.idioma) ?? idiomaActual(); return Object.assign((k: Clave, v?: Record<string, string | number>) => lee(TX[k], i, v), { i }) }
