@@ -29,13 +29,17 @@ const MIRA = giroCamara(), DER = V(1, 0, 0).applyQuaternion(MIRA), ARR = V(0, 1,
 /** Dónde va cada cosa, en pixeles de la escena medidos desde el centro de la consola. */
 function toma() {
   const { w: W, h: H } = medida, casas: [number, number][] = []
+  // cada fila va centrada en `cx`, con sus stickers separados por `g`
+  const filas = (l: number[][], cx: number, y: number, g: number) => l.forEach(f => {
+    const h = Math.max(...f.map(i => STICKERS[i].h)); let x = cx - (f.reduce((a, i) => a + STICKERS[i].w + g, -g)) / 2; y -= h / 2
+    for (const i of f) { casas[i] = [Math.round(x + STICKERS[i].w / 2), Math.round(y)]; x += STICKERS[i].w + g } y -= h / 2 + 9
+  })
   if (alto()) { // parado: los stickers bajo la consola y el gato abajo a la izquierda
-    const B = 84, sobra = Math.max(0, H - B - 26 - 185 - 130), cy = H / 2 - 26 - 92.5 - sobra * 0.35, fila = [1, 2, CORAZON, 3, 4], g = (W - fila.reduce((a, i) => a + STICKERS[i].w, 0)) / 6
-    let x = -W / 2 + g; for (const i of fila) { casas[i] = [x + STICKERS[i].w / 2, -92.5 - 26]; x += STICKERS[i].w + g }
+    const B = 84, sobra = Math.max(0, H - B - 26 - 185 - 150), cy = H / 2 - 26 - 92.5 - sobra * 0.35, g = Math.min(22, (W - 114 - 16) / 4), y = -92.5 - 12, junto = sobra < 40 // en pantallas bajas la segunda fila le hace lugar al gato
+    filas([[1, 5, 7, 8]], 0, y, g); filas([[2, CORAZON, 4, 6, 3]], junto ? 42 : 0, y - 43, junto ? Math.min(g, (W - 114 - 100) / 4) : g)
     return { cy, casas, gato: [-W / 2 + 48, -H / 2 + B + 6 - cy] as const }
   }
-  const B = 54, cy = Math.min(B / 2, H / 2 - 95.5), R = W / 2 - 6 - 62, cx = 62 + R / 2, my = (B - 30) / 2 - cy
-  casas[1] = [cx - 17, my + 30]; casas[3] = [cx + 18, my + 30]; casas[2] = [cx - 17, my]; casas[CORAZON] = [cx + 18, my]; casas[4] = [cx, my - 28]
+  const B = 54, cy = Math.min(B / 2, H / 2 - 95.5), R = W / 2 - 6 - 62, cx = 62 + R / 2, my = (B - 30) / 2 - cy; filas([[1, 5, 7], [8, 2, 3], [CORAZON, 4, 6]], cx, my + 48, Math.max(3, Math.min(10, (R - 76) / 2)))
   return { cy, casas, gato: [-cx, -H / 2 + B + 6 - cy] as const }
 }
 const CENTRO = V(0, ALTURA, 0)
@@ -87,7 +91,13 @@ const enPantalla = (p: THREE.Vector3) => { const c = marcos.heroe.p; return { x:
 function enPlanoCm(x: number, y: number) { rayo(x, y, ray); n.copy(ray.ray.origin).sub(marcos.heroe.p); return { x: n.dot(DER), y: n.dot(ARR) } }
 function sueltoBajo(x: number, y: number): number {
   const p = enPlanoCm(x, y), min = 24 / pxPorCm()
-  return TODOS.findIndex(i => { if (est[i].modo !== 'casa' || !sueltos[i].visible) return false; const c = enPantalla(sueltos[i].p), s = STICKERS[i]; return Math.abs(p.x - c.x) < Math.max(min, (s.w * CELDA) / 2 + 0.25) && Math.abs(p.y - c.y) < Math.max(min, (s.h * CELDA) / 2 + 0.25) })
+  let mejor = -1, m = 1e9 // con el dedo las zonas se topan: gana el que está más cerca
+  for (const i of TODOS) {
+    if (est[i].modo !== 'casa' || !sueltos[i].visible) continue; const c = enPantalla(sueltos[i].p), s = STICKERS[i], dx = Math.abs(p.x - c.x), dy = Math.abs(p.y - c.y), a = (s.w * CELDA) / 2, b = (s.h * CELDA) / 2
+    if (dx > Math.max(min, a + 0.25) || dy > Math.max(min, b + 0.25)) continue
+    const k = Math.max(0, dx - a) + Math.max(0, dy - b) + (dx + dy) * 0.01; if (k < m) { m = k; mejor = i }
+  }
+  return mejor
 }
 const quieto = () => { const s = estado(); return s.fin === 'stickers' && !s.ocupado }
 
@@ -167,21 +177,21 @@ function ofrece(i: number, delay: number, dur = 0.8) {
 async function traeMas() {
   const t = turno; calla(); estado().set({ bolsa: 2 }); await espera(1.2); if (!vigente(t)) return
   festeja(); await espera(0.45); if (!vigente(t)) return
-  dice(tx('pegaMas')); TODOS.filter(i => i !== CORAZON).forEach((i, k) => ofrece(i, k * 0.24))
+  dice(tx('pegaMas')); TODOS.filter(i => i !== CORAZON).forEach((i, k) => ofrece(i, k * 0.16))
 }
 /** Vuelve a abrir los stickers desde la consola terminada. */
 export async function abreStickers() {
   const t = nuevoTurno(), s = estado(); suena.elige(); s.set({ fin: 'stickers', bolsa: 2, ocupado: true, dialogo: null, explota: 0 }); empieza(t); gsap.killTweensOf(tuerca)
   const g = lugarGato(); enTierra = true; Object.assign(tuerca, { y: 0, mece: 0 }); gsap.to(tuerca, { x: g.x, z: g.z, duration: reducido ? 0.01 : 0.8, ease: 'power1.inOut' }); if (!reducido) gsap.fromTo(tuerca, { salto: 0 }, { salto: 5, duration: 0.4, yoyo: true, repeat: 1, ease: 'sine.out' })
   dice(tx('pegaOtra')); await espera(reducido ? 0.2 : 1); if (!vigente(t)) return
-  const faltan = TODOS.filter(i => !estado().pegados.some(p => p.s === i)); faltan.forEach((i, k) => ofrece(i, k * 0.16)); await espera(0.2); if (vigente(t)) estado().set({ ocupado: false })
+  const faltan = TODOS.filter(i => !estado().pegados.some(p => p.s === i)); faltan.forEach((i, k) => ofrece(i, k * 0.1)); await espera(0.2); if (vigente(t)) estado().set({ ocupado: false })
 }
 export const repiteSorpresa = () => { const s = estado(); if (s.fin === 'stickers') dice(tx(s.bolsa === 1 ? 'pegaCorazon' : s.pegados.length === STICKERS.length ? 'pegaTodos' : 'pegaMas')) }
 /** Listo: el gato junta los que sobraron, se va volando con ellos y deja la consola libre. */
 export async function terminaStickers() {
   if (!quieto() || estado().bolsa !== 2) return; const t = nuevoTurno(); suena.elige(); cancelaSticker(); calla(); estado().set({ fin: 'gato', ocupado: true })
-  const quedan = TODOS.filter(i => est[i].modo === 'casa'); quedan.forEach((i, k) => { const s = sueltos[i]; gsap.killTweensOf(s); cambia(i, 'gato', 0.5, { arco: 2, delay: k * 0.1, ease: 'power2.in', fin: () => { s.visible = false; suena.iman() } }); gsap.to(s, { escala: 0.25, ry: Math.PI * 2, duration: 0.5, delay: k * 0.1, ease: 'power2.in' }) })
-  await espera(quedan.length ? 0.6 + quedan.length * 0.1 : 0.1); if (!vigente(t)) return
+  const quedan = TODOS.filter(i => est[i].modo === 'casa'); quedan.forEach((i, k) => { const s = sueltos[i]; gsap.killTweensOf(s); cambia(i, 'gato', 0.5, { arco: 2, delay: k * 0.07, ease: 'power2.in', fin: () => { s.visible = false; suena.iman() } }); gsap.to(s, { escala: 0.25, ry: Math.PI * 2, duration: 0.5, delay: k * 0.07, ease: 'power2.in' }) })
+  await espera(quedan.length ? 0.6 + quedan.length * 0.07 : 0.1); if (!vigente(t)) return
   sprites.lanza('corazon', V(0, 8, 0), 26, { colores: ROSAS, fuerza: 9, sube: 9, radio: 5, g: 3, vida: 1.8 }); if (!reducido) { await despega(); if (!vigente(t)) return }
   guardaStickers(); est.forEach(e => { e.modo = 'oculto' }); aLibre(false)
   gsap.killTweensOf(tuerca); Object.assign(tuerca, { ...EN_PASTO, y: reducido ? 0 : 30, salto: reducido ? 0 : 1.2, mece: 0 }); if (!reducido) { gsap.to(tuerca, { y: 0, duration: 2.4, delay: 0.6, ease: 'sine.out' }); gsap.to(tuerca, { salto: 0, duration: 0.25, delay: 2.85 }) }
