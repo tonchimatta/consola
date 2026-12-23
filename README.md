@@ -1,6 +1,8 @@
 # Custom Game Boy
 
 **Link: https://tonchimatta.com/consola/**
+
+
 <img width="1342" height="725" alt="Captura de pantalla 2026-12-22 a la(s) 11 37 48 p m" src="https://github.com/user-attachments/assets/f7a49d4f-188a-4b28-a03f-440a6c818488" />
 
 ## Cómo jugar
