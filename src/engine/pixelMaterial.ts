@@ -73,6 +73,7 @@ uniform float uPart, uGrupo, uGris, uDisuelve, uOpaco, uBrillo, uPaso, uRasga;
 uniform vec4 uSeg[14]; uniform int uSegN; uniform float uSegCara; uniform float uSegOscuro;
 uniform sampler2D uCalco; uniform vec4 uCalcoR; uniform float uCalcoOn, uCalcoCara, uCalcoPal, uCalcoLuz, uCalcoSuave;
 uniform float uGrilla;
+uniform sampler2D uPega; uniform float uPegaCara; uniform vec3 uPegaC;
 #ifdef INTERIOR
 uniform sampler2D uPela;
 #endif
@@ -139,7 +140,7 @@ void main(){
       if(abs(f) <= w && u >= -w && u <= length(b - a) + w) col = uSegOscuro > .5 ? uPal[pi + 2] : lin;
     }
   }
-  float luz = 0.0, op = uOpaco;
+  float luz = 0.0, op = uOpaco, sub = vSub;
   if(uCalcoOn > .5 && (uCalcoCara == 0. ? abs(cara) > .9 : cara * uCalcoCara > .9) && abs(vPal - uCalcoPal) < .5){
     vec2 uv = (vP.xy - uCalcoR.xy) / uCalcoR.zw + .5;
     if(cara < 0.) uv.x = 1. - uv.x;
@@ -154,6 +155,23 @@ bool letra = k >= 4., placa = uOpaco < 1. && c.a > .2; // sobre plástico transl
       if(c.a > .5){ col = uCalcoLuz > .5 ? c.rgb : c.rgb * (tono == 0 ? 1. : tono == 1 ? .8 : .6); luz = uCalcoLuz; }
     }
   }
+  // stickers: la lámina de esa cara se proyecta sobre todo lo que mira hacia afuera
+  vec2 gx = dFdx(vP.xy) / 3., gy = dFdy(vP.xy) / 3.;
+  if(uPegaCara != 0. && cara * uPegaCara > .5 && (vP.z + uPegaC.z) * uPegaCara > 1.38){
+    vec4 s[9]; vec3 media = vec3(0.); float peso = 0., hay = 0., som = 0.;
+    for(int i = 0; i < 9; i++){
+      vec2 uv = (vP.xy + uPegaC.xy + gx * float(i % 3 - 1) + gy * float(i / 3 - 1)) / vec2(9.28, 15.04) + .5; if(uPegaCara < 0.) uv.x = 1. - uv.x;
+      s[i] = texture(uPega, uv); if(s[i].a > .9){ float k = 1.9 - dot(s[i].rgb, vec3(.33)); media += s[i].rgb * k; peso += k; hay += 1.; } else if(s[i].a > .2) som += 1.;
+    }
+    if(hay > 4.5){ // de los colores que caen en el pixel queda el más parecido al promedio: no se inventan tonos
+      media /= peso; float mejor = 9.; vec3 c = media; for(int i = 0; i < 9; i++) if(s[i].a > .9){ float d = distance(s[i].rgb, media); if(d < mejor){ mejor = d; c = s[i].rgb; } }
+      col = c * (tono == 0 ? 1. : tono == 1 ? .86 : .68); op = 1.; sub = 254.;
+    } else if(som > 4.5) { col = uPal[pi + min(tono + 1, 2)]; op = max(op, .8); }
+  }
+  #ifdef STICKER
+    vec4 sk = texture(uCalco, (vP.xy - uCalcoR.xy) / uCalcoR.zw + .5); if(sk.a < .5) discard;
+    col = (gl_FrontFacing ? sk.rgb : vec3(.93, .95, .9)) * (l > .5 ? 1. : l > .22 ? .88 : .74);
+  #endif
   #ifdef PAPEL
     vec3 pa = texture(uCalco, q * .125).rgb; col = tono == 0 ? pa : pa * (tono == 1 ? vec3(.80,.74,.86) : vec3(.56,.5,.72));
     if(!gl_FrontFacing) col = tono == 0 ? vec3(1., 1., .93) : vec3(.84, .86, .78);
@@ -162,7 +180,7 @@ bool letra = k >= 4., placa = uOpaco < 1. && c.a > .2; // sobre plástico transl
   if(uGris > .5) { col = uMundo[tono]; lin = uMundo[2]; }
   if(uBrillo > .5) col = tono == 2 ? uPal[pi] : vec3(1.);
   oCol = vec4(col, op);
-  oNrm = vec4(V.xy * .5 + .5, uPart / 255., (uDisuelve > 0.0 ? 255. : vSub) / 255.);
+  oNrm = vec4(V.xy * .5 + .5, uPart / 255., (uDisuelve > 0.0 ? 255. : sub) / 255.);
   oLin = vec4(lin, uGrupo / 255.);
 }`
 
@@ -176,7 +194,9 @@ export type OpcionesMat = {
   segOscuro?: boolean
   calco?: { tex: THREE.Texture; rect: [number, number, number, number]; cara: number; pal: number; luz?: boolean; suave?: boolean }
   grilla?: number
-  define?: 'SUELO' | 'FLORA' | 'PAPEL' | 'INTERIOR'
+  /** Lámina de stickers de la cara de la consola que mira hacia `cara`. `c`: centro de la pieza. */
+  pega?: { tex: THREE.Texture; cara: number; c: [number, number, number] }
+  define?: 'SUELO' | 'FLORA' | 'PAPEL' | 'INTERIOR' | 'STICKER'
   lado?: THREE.Side
 }
 
@@ -213,6 +233,7 @@ export function pixelMaterial(o: OpcionesMat): PixelMat {
       uCalcoLuz: { value: o.calco?.luz ? 1 : 0 },
       uCalcoSuave: { value: o.calco?.suave ? 1 : 0 },
       uGrilla: { value: o.grilla ?? 0 },
+      uPega: { value: o.pega?.tex ?? vacia }, uPegaCara: { value: o.pega?.cara ?? 0 }, uPegaC: { value: new THREE.Vector3(...(o.pega?.c ?? [0, 0, 0])) },
     },
   })
   tonos(m, o.tonos)

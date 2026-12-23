@@ -61,6 +61,7 @@ vec3 contorno(sampler2D c, sampler2D nn, sampler2D l, sampler2D d, ivec2 p, S s,
     vec2 fo = vec2(of) * uUPP;
     float es = dot(s.n.xy, fo) / max(s.n.z, .12), eq = dot(q.n.xy, fo) / max(q.n.z, .12);
     float err = fondo ? 99. : min(abs(dz - es), abs(dz - eq));
+    if(s.sub == 254. && q.sub == 254. && err < .5) continue; // un sticker cruza de una pieza a otra sin que se marque la unión
     bool corte = err > .10 + uUPP * .55;
     bool misma = !fondo && q.parte == s.parte && q.sub == s.sub;
     if(q.g == 6.) continue; // las siluetas del fondo van sin contorno

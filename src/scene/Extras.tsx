@@ -133,7 +133,7 @@ export function Garra() {
 
 /* ---- Tuerca, el gatito a cargo de la obra ---- */
 export const EN_MESA = { x: -17.3, y: 3.5, z: 3.6, visible: true }
-export const tuerca = { ...EN_MESA, salto: 0, habla: false, /** Punto que mira, en el mundo. */ mira: new THREE.Vector3(0, 0, 0), curioso: false }
+export const tuerca = { ...EN_MESA, salto: 0, habla: false, /** Vaivén del cuerpo mientras cuelga de la hoja. */ mece: 0, /** Punto que mira, en el mundo. */ mira: new THREE.Vector3(0, 0, 0), curioso: false }
 const ROLLO: Tono = ['#a9d6a8', '#74ab84', '#3f7558', '#3f7558']
 const TAM = 1.72
 export function Tuerca() {
@@ -149,7 +149,7 @@ export function Tuerca() {
     rollo.current!.layers.enable(CAPA.sombra)
     let yaw = 0, pit = 0, u = -1; const v = new THREE.Vector3()
     const f = (_: number, t: number) => {
-      const o = r.current!, k = tuerca, paso = Math.floor(t * 12); o.visible = k.visible; o.position.set(k.x, SUELO_Y + k.y + k.salto, k.z)
+      const o = r.current!, k = tuerca, paso = Math.floor(t * 12); o.visible = k.visible; o.position.set(k.x, SUELO_Y + k.y + k.salto, k.z); o.rotation.z = k.mece
       rollo.current!.visible = k.visible && mundo.mesa < 1; rollo.current!.position.set(k.x, 0, k.z); matR.uniforms.uDisuelve.value = mundo.mesa
       if (paso === u || !k.visible) return; u = paso // se mueve a 12 cuadros, como todo lo dibujado
       v.copy(k.mira).sub(o.position); const giro = Math.atan2(v.x, v.z) - Math.PI / 4, g = Math.atan2(Math.sin(giro), Math.cos(giro)), d = Math.hypot(v.x, v.z)

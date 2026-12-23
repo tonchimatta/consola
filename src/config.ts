@@ -20,6 +20,9 @@ export const MENSAJE: Record<Idioma, string[]> = {
 }
 export const FIRMA = 'game by tonchimatta'
 
+/** Sorpresa: si la persona escribe uno de estos nombres, el gato le trae stickers al final. Da lo mismo si va con mayúsculas. */
+export const SORPRESA = ['natochi', 'natochi200']
+
 /** Lo que va al pie de las tarjetas para compartir. */
 export const AUTORIA = 'made by @tonchimatta'
 export const SITIO = 'tonchimatta.com/consola'

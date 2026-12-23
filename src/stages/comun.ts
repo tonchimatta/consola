@@ -9,12 +9,15 @@ import { geometria } from '../models/consola'
 import type { PiezaId } from '../parts'
 import { flecha, garra, herramienta, siluetas } from '../scene/Extras'
 import { mundo } from '../scene/Mundo'
+import { guardaStickers } from '../scene/Stickers'
 import { materiales } from '../scene/Piezas'
 import { estado, reducido } from '../store'
 import { LED, LED_APAGADO, tonoFrente } from '../tonos'
 import { hex } from '../engine/pixelMaterial'
 
 export const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+/** Altura a la que flota la consola terminada, y dónde la espera el gato. */
+export const ALTURA = 5.2, EN_PASTO = { x: 1.6, z: -10.6 }
 export const alto = () => innerWidth < innerHeight
 /** Toma que deja libre la franja de abajo, donde va la interfaz. */
 export const mide = (w: number, h: number, abajo = 0.25) => alto() ? { w: w * 0.86, h, abajo: abajo + 0.01 } : { w, h, abajo }
@@ -24,7 +27,7 @@ export function sacude(n = 1, veces = 3) { if (reducido) return; let i = 0; cons
 export function led(si: boolean) { const m = materiales.lente; if (m) (si ? LED : LED_APAGADO).forEach((c, j) => (m.uniforms.uPal.value as THREE.Vector3[])[8 + j].copy(hex(c))) }
 
 export function base() {
-  gsap.killTweensOf([mundo, post.uNoche, comun.uClaro, explosion, camara]); siluetas.lista = []; flecha.id = null; flecha.plana = false; herramienta.visible = false; garra.visible = false; centra(); camara.zoom = 1
+  gsap.killTweensOf([mundo, post.uNoche, comun.uClaro, explosion, camara]); siluetas.lista = []; flecha.id = null; flecha.plana = false; herramienta.visible = false; garra.visible = false; guardaStickers(); centra(); camara.zoom = 1
   estado().set({ ocupado: false, rotulo: null, ensena: false, partida: null, tarjeta: null })
   const s = estado(); pintaNombre(s.etapa === 'revelar' || s.retoque ? s.nombre : '', tonoFrente(s.diseno)[3])
 }

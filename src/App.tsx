@@ -8,6 +8,7 @@ import { Cable, Destornillador, Flecha, Garra, Siluetas, Tuerca } from './scene/
 import { Mesa, Selva } from './scene/Mundo'
 import { Piezas } from './scene/Piezas'
 import { Regalo } from './scene/Regalo'
+import { Stickers } from './scene/Stickers'
 import { arranca, cuadro } from './stages/guion'
 import { useStore, useT } from './store'
 import { tonoPantalla } from './tonos'
@@ -27,7 +28,7 @@ export function App() {
   return <>
     <div ref={caja} className="escena">
       <Canvas orthographic camera={cam as never} gl={{ antialias: false, powerPreference: 'high-performance' }} aria-label={t('escena')}>
-        <Director /><Selva /><Mesa /><Piezas /><Cable /><Siluetas /><Destornillador /><Regalo /><Flecha /><Garra /><Tuerca /><Inicio />
+        <Director /><Selva /><Mesa /><Piezas /><Cable /><Siluetas /><Destornillador /><Regalo /><Flecha /><Garra /><Stickers /><Tuerca /><Inicio />
       </Canvas>
     </div>
     <Interfaz />

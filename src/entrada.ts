@@ -11,11 +11,12 @@ import * as elige from './stages/elegir'
 import { sobreTuerca, tocaTuerca } from './stages/guion'
 import { toca } from './stages/regalo'
 import * as rev from './stages/revelar'
+import * as sorp from './stages/sorpresa'
 import { estado, reducido } from './store'
 import { avanzaDialogo } from './ui/Cuadro'
 
 /* Mouse, dedos y teclado. Un toque nunca hace scroll ni zoom en la página. */
-type Modo = 'nada' | 'corte' | 'fondo' | 'muestra' | 'corre' | 'pieza' | 'mitad' | 'mano' | 'consola'
+type Modo = 'nada' | 'corte' | 'fondo' | 'muestra' | 'corre' | 'pieza' | 'mitad' | 'mano' | 'consola' | 'sticker'
 /** `quieto`: todavía puede ser un toque. Pasados unos pixeles es un arrastre y el toque se olvida. */
 let modo: Modo = 'nada', px = 0, py = 0, x0 = 0, y0 = 0, t0 = 0, vx = 0, vy = 0, quieto = true, toque: (() => void) | null = null
 const UMBRAL = 6, /** Pixeles por segundo que conserva, a lo más, un envión. */ ENVION = 450
@@ -44,12 +45,13 @@ export function conecta(el: HTMLElement) {
     despierta(); e.preventDefault(); try { el.setPointerCapture(e.pointerId) } catch { /* evento sintético */ } (document.activeElement as HTMLElement | null)?.blur?.()
     const s = estado(), x = e.clientX, y = e.clientY; dedos.set(e.pointerId, { x, y })
     if (s.etapa === 'revelar' && s.fin === 'juego') { rev.presiona('p' + e.pointerId, x, y); return }
-    if (dedos.size === 2) { if (modo === 'corte') corte.sueltaCorte(); if (modo === 'pieza' || modo === 'mitad' || modo === 'mano') arma.cancela(); if (modo === 'muestra') elige.sueltaMuestra(0, 0); rev.sueltaTodo(); rev.sosteniendo.v = false; modo = 'nada'; toque = null; const [a, b] = [...dedos.values()]; agarre.v = false; junta = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; return }
+    if (dedos.size === 2) { if (modo === 'corte') corte.sueltaCorte(); if (modo === 'pieza' || modo === 'mitad' || modo === 'mano') arma.cancela(); if (modo === 'muestra') elige.sueltaMuestra(0, 0); if (modo === 'sticker') sorp.cancelaSticker(); rev.sueltaTodo(); rev.sosteniendo.v = false; modo = 'nada'; toque = null; const [a, b] = [...dedos.values()]; agarre.v = false; junta = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; return }
     if (dedos.size > 2) return
     px = x0 = x; py = y0 = y; t0 = performance.now(); vx = vy = 0; quieto = true; toque = null; impulsa(0, 0); s.set({ rotulo: null })
     if (e.button === 2 || e.button === 1 || (e.shiftKey && LIBRE())) { modo = LIBRE() ? 'corre' : 'nada'; cursor('move'); return }
     // con un cuadro abierto, un toque sigue y un arrastre mueve la vista
     if (s.dialogo?.espera) { modo = giraVista(); toque = avanzaDialogo; return }
+    if (s.etapa === 'revelar' && s.fin === 'stickers' && sorp.agarraSticker(x, y, e.pointerType === 'touch')) { modo = 'sticker'; cursor('grabbing'); return }
     if (s.etapa !== 'idioma' && sobreTuerca(x, y)) { modo = giraVista(); toque = () => { tocaTuerca(x, y) }; return }
     modo = giraVista()
     if (s.etapa === 'regalo') {
@@ -57,6 +59,7 @@ export function conecta(el: HTMLElement) {
       if (corte.cortando()) { if (corte.sobreTapa(x, y)) { corte.agarraCorte(x, y); modo = 'corte'; cursor('grabbing') } } else if (rayo(x, y, r).ray.intersectBox(cajon, h)) toca(h.clone())
     } else if (s.etapa === 'elegir') toque = () => { elige.tocaMuestra(x, y) }
     else if (s.etapa === 'armar') { const m = arma.agarra(x, y); if (m === 'casco') toque = () => { arma.tocaCasco(x) }; else if (m) { modo = m; cursor('grabbing') } }
+    else if (s.etapa === 'revelar' && s.fin === 'stickers') { if (sorp.sobreConsola(x, y)) toque = () => { if (Math.hypot(px - x0, py - y0) < UMBRAL) sorp.daVuelta() } }
     else if (s.etapa === 'revelar') rev.presiona('p' + e.pointerId, x, y)
   }
   const mueve = (e: PointerEvent) => {
@@ -82,11 +85,13 @@ export function conecta(el: HTMLElement) {
     else if (modo === 'pieza') { const m = arma.arrastra(x, y); if (m !== 'pieza') modo = m }
     else if (modo === 'mitad') { if (!arma.mueveMitad(x, y)) modo = 'fondo' }
     else if (modo === 'mano') arma.mueveHerramienta(x, y)
+    else if (modo === 'sticker') sorp.arrastraSticker(x, y)
     else if (!e.buttons) sobrevuela(x, y)
     px = x; py = y
   }
   function sobrevuela(x: number, y: number) {
     const s = estado(), p = s.etapa === 'revelar' ? null : enPlano(x, y, 2, h); if (p && s.etapa !== 'elegir') tuerca.mira.copy(p)
+    if (s.etapa === 'revelar' && s.fin === 'stickers') { cursor(sorp.sobreSticker(x, y) ? 'grab' : sobreTuerca(x, y) || sorp.sobreConsola(x, y) ? 'pointer' : 'default'); return }
     if (s.dialogo?.espera) { cursor('pointer'); if (s.rotulo) s.set({ rotulo: null }); return } if (s.etapa !== 'idioma' && sobreTuerca(x, y)) { cursor('pointer'); if (s.rotulo) s.set({ rotulo: null }); return }
     if (s.etapa === 'elegir') { const m = elige.sobreMuestra(x, y), id = m && m !== s.ranura ? RANURA[m].piezas[0].id : null; cursor(id ? 'pointer' : 'grab'); if (id !== (s.rotulo?.id ?? null)) s.set({ rotulo: id ? { id, x, y } : null }) }
     else if (s.etapa === 'armar') { const b = arma.bajoCursor(x, y), l = s.rotulo; cursor(!b || b.suelto ? 'grab' : 'pointer'); if (b ? l?.id !== b.id || l.hace !== b.hace || Math.hypot(l.x - x, l.y - y) > 24 : l) s.set({ rotulo: b ? { id: b.id, hace: b.hace, x, y } : null }) }
@@ -98,6 +103,7 @@ export function conecta(el: HTMLElement) {
     if (toque && e.type === 'pointerup') toque(); toque = null
     if (modo === 'pieza') { if (e.type === 'pointerup') arma.suelta_(); else arma.cancela() } if (modo === 'mitad') { if (e.type === 'pointerup') arma.sueltaMitad(); else arma.cancela() }
     if (modo === 'corte') corte.sueltaCorte(); if (modo === 'mano') arma.sueltaHerramienta()
+    if (modo === 'sticker') { if (e.type === 'pointerup') sorp.sueltaSticker(); else sorp.cancelaSticker() }
     // la vista sigue un poco con el envión, si no se detuvo antes de soltar
     if (!quieto) { if (reducido || performance.now() - t0 > 90) vx = vy = 0; const g = grados(), f = Math.min(1, ENVION / (Math.hypot(vx, vy) || 1)); vx *= f; vy *= f; if (modo === 'fondo') impulsa(-vx * g, vy * g * 0.75); if (modo === 'muestra') elige.sueltaMuestra(vx, vy); if (modo === 'consola') { rev.libre.vx = vx; rev.libre.vy = vy } }
     agarre.v = rev.sosteniendo.v = false
@@ -120,7 +126,7 @@ export function conecta(el: HTMLElement) {
     if (LIBRE()) { const v = { arrowleft: 'izq', arrowright: 'der', arrowup: 'sube', arrowdown: 'baja', '+': 'mas', '=': 'mas', '-': 'menos' }[k] as Parameters<typeof mueveVista>[0] | undefined; if (v) mueveVista(v); if (k === 'h' && s.etapa === 'armar') void arma.pideAyuda() }
   }
   const suelta = (e: KeyboardEvent) => rev.desaprieta('k' + e.key.toLowerCase())
-  const pierde = () => { rev.sueltaTodo(); dedos.clear(); junta = null; if (modo === 'pieza' || modo === 'mitad' || modo === 'mano') arma.cancela(); if (modo === 'corte') corte.sueltaCorte(); if (modo === 'muestra') elige.sueltaMuestra(0, 0); agarre.v = rev.sosteniendo.v = false; modo = 'nada' }
+  const pierde = () => { rev.sueltaTodo(); dedos.clear(); junta = null; if (modo === 'pieza' || modo === 'mitad' || modo === 'mano') arma.cancela(); if (modo === 'corte') corte.sueltaCorte(); if (modo === 'sticker') sorp.cancelaSticker(); if (modo === 'muestra') elige.sueltaMuestra(0, 0); agarre.v = rev.sosteniendo.v = false; modo = 'nada' }
   el.addEventListener('pointerdown', baja, { signal }); el.addEventListener('pointermove', mueve, { signal }); el.addEventListener('pointerup', sube, { signal }); el.addEventListener('pointercancel', sube, { signal })
   el.addEventListener('wheel', rueda, { passive: false, signal }); window.addEventListener('keydown', tecla, { signal }); window.addEventListener('keyup', suelta, { signal }); window.addEventListener('blur', pierde, { signal })
   for (const n of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) el.addEventListener(n, nada, { passive: false, signal })

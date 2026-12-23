@@ -1,7 +1,8 @@
 import { create } from 'zustand'
-import { DISENO_INICIAL, NOMBRE, NOMBRE_MAX, type Idioma } from './config'
+import { DISENO_INICIAL, NOMBRE, NOMBRE_MAX, SORPRESA, type Idioma } from './config'
 import { CARTUCHOS, PIEZA, RANURAS, SUELTAS, TP, TT, type PiezaId, type Ranura } from './parts'
 import type { Armado } from './reglas'
+import { decodificaPegados, valida, type Pegado } from './models/stickers'
 import { lee, TX, type Clave } from './textos'
 import { base, esTranslucido, type Diseno } from './tonos'
 
@@ -36,7 +37,11 @@ type Estado = Armado & {
   ocupado: boolean
   /** Cuadro de diálogo. `espera`: hay que tocar o elegir para seguir. */
   dialogo: { texto: string; opciones?: string[]; espera: boolean; n: number; carta?: boolean } | null
-  fin: 'sube' | 'nombre' | 'graba' | 'mensaje' | 'libre' | 'juego'
+  fin: 'sube' | 'nombre' | 'graba' | 'mensaje' | 'libre' | 'juego' | 'gato' | 'stickers'
+  /** Stickers puestos en la consola, del de más abajo al de más arriba. */
+  pegados: Pegado[]
+  /** Cuántos trajo el gato hasta ahora: 0 ninguno, 1 el corazón, 2 todos. */
+  bolsa: 0 | 1 | 2
   explota: number
   /** Eligiendo colores con la consola ya armada. */
   retoque: boolean
@@ -80,17 +85,20 @@ export const useStore = create<Estado>((set, get) => ({
   retoque: guardado.retoque ?? false, rotulo: null, ensena: false, partida: null,
   records: visita ? { gatobra: entero(url.get('g')), cablebra: entero(url.get('b')) } : recordsDe(nombre0),
   tarjeta: null,
+  pegados: visita ? decodificaPegados(url.get('s')) : valida(guardado.pegados), bolsa: 0,
   set: p => set(p),
   pinta: p => set({ diseno: { ...get().diseno, ...p } }),
 }))
 export const estado = () => useStore.getState()
+/** Si a este nombre le toca la sorpresa de los stickers. */
+export const esperado = (n: string) => SORPRESA.includes(n.trim().toLowerCase())
 
 useStore.subscribe((s, a) => {
   if (s.idioma !== a.idioma && s.idioma) { document.documentElement.lang = s.idioma; document.title = TX.titulo[s.idioma] }
   if (s.visita) return
   if (s.diseno !== a.diseno) { const h = new URLSearchParams(location.hash.slice(1)); h.set('c', codifica(s.diseno)); history.replaceState(null, '', '#' + h.toString()) }
   if (s.nombre !== a.nombre) s.set({ records: recordsDe(s.nombre) })
-  const K = ['idioma', 'etapa', 'diseno', 'nombre', 'puestas', 'arriba', 'cerrada', 'sale', 'vuelta', 'limpios', 'silencio', 'retoque', 'ranura'] as const
+  const K = ['idioma', 'etapa', 'diseno', 'nombre', 'puestas', 'arriba', 'cerrada', 'sale', 'vuelta', 'limpios', 'silencio', 'retoque', 'ranura', 'pegados'] as const
   if (K.some(k => s[k] !== a[k])) guarda1(LLAVE, Object.fromEntries(K.map(k => [k, k === 'etapa' && s.etapa === 'idioma' ? 'regalo' : s[k]])))
 })
 if (idioma) { document.documentElement.lang = idioma; document.title = TX.titulo[idioma] }

@@ -9,6 +9,7 @@ import { post, visor } from '../engine/pipeline'
 import { ARRIBA, explosion, frenaMarco, marcos, mueveMarco, ponEn, vivas } from '../engine/poses'
 import { sprites } from '../engine/sprites'
 import { pintaNombre } from '../models/calcos'
+import { codificaPegados } from '../models/stickers'
 import { apagada, boton, empieza, enciende, lcd, pantallaCalco, planta, portada, quiere, reposo, salta } from '../models/pantalla'
 import { CARTUCHOS, PIEZAS, type PiezaId } from '../parts'
 import { cartuchoPuesto } from '../reglas'
@@ -16,17 +17,18 @@ import { flecha, herramienta, tuerca } from '../scene/Extras'
 import { SUELO_Y } from '../scene/flora'
 import { mundo } from '../scene/Mundo'
 import { regalo } from '../scene/Regalo'
-import { anota, CARTUCHO_DE, codifica, COMPLETA, estado, idiomaActual, reducido, type JuegoId } from '../store'
+import { anota, CARTUCHO_DE, codifica, COMPLETA, esperado, estado, idiomaActual, reducido, type JuegoId } from '../store'
 import { tonoFrente, tonoPantalla } from '../tonos'
 import type { Tecla } from '../juegos/tipos'
-import { alto, bajoPuntero, base, deFrente, led, mide, sacude, V } from './comun'
+import { alto, ALTURA, bajoPuntero, base, deFrente, EN_PASTO, led, mide, sacude, V } from './comun'
 import { di, espera, nuevoTurno, vigente } from './dialogo'
+import { cuadroSorpresa, sorpresa } from './sorpresa'
 
 /* LA CONSOLA TERMINADA: el nombre, el encendido, el mensaje, el modo libre y los juegos. */
 const P = new THREE.Vector3(), P2 = new THREE.Vector3()
 export const libre = { vx: 0, vy: 0, base: 1.1, activo: false, zoom: 1 }
 export const acercaConsola = (k: number) => { libre.zoom = Math.max(0.6, Math.min(4, libre.zoom * k)) }
-const E = [4.6, 7.6, 1.9], ALTURA = 5.2
+const E = [4.6, 7.6, 1.9]
 function alturaSegura() { // flota apenas sobre el pasto, sin tocarlo, en cualquier orientación
   const e = new THREE.Matrix4().makeRotationFromQuaternion(marcos.heroe.q).elements, y = Math.abs(e[1]) * E[0] + Math.abs(e[5]) * E[1] + Math.abs(e[9]) * E[2]
   return SUELO_Y + y + libre.base + explosion.v * (2 + Math.abs(e[9]) * 5)
@@ -34,7 +36,7 @@ function alturaSegura() { // flota apenas sobre el pasto, sin tocarlo, en cualqu
 function soloUnCartucho() { const c = cartuchoPuesto(estado()) ?? 'cartucho'; for (const k of CARTUCHOS) vivas[k].visible = k === c }
 export async function iniciaRevelar(anim: boolean) {
   const t = nuevoTurno(), s = estado(), desde = s.etapa; if (!cartuchoPuesto(s) || !s.cerrada) s.set({ ...COMPLETA(cartuchoPuesto(s)) })
-  s.set({ etapa: 'revelar', fin: 'sube', explota: 0, dialogo: null }); base(); s.set({ ocupado: true }); led(true); flecha.id = null; herramienta.visible = false; mundo.adornos = 1; mundo.bandejas = 1
+  s.set({ etapa: 'revelar', fin: 'sube', explota: 0, dialogo: null }); base(); gsap.killTweensOf(tuerca); s.set({ ocupado: true }); led(true); flecha.id = null; herramienta.visible = false; mundo.adornos = 1; mundo.bandejas = 1
   regalo.visible = false; comun.uFlor.value = 1; torno.v = libre.activo = false; libre.vx = libre.vy = 0; libre.zoom = 1; pintaNombre(s.nombre, tonoFrente(s.diseno)[3]); if (lcd.estado !== 'apagada' && !s.nombre) apagada(tonoPantalla(s.diseno))
   const llega = () => PIEZAS.forEach(p => { const v = vivas[p.id]; gsap.killTweensOf(v); ponEn(p.id, 'heroe'); v.visible = true; v.escala = 1; v.giro = p.id === 'bat2' || p.id === 'bat4' ? 1 : 0; soloUnCartucho() })
   if (anim && !reducido) {
@@ -49,7 +51,7 @@ export async function iniciaRevelar(anim: boolean) {
     if (desde === 'elegir') { marcos.heroe.p.set(0, ALTURA, 0); marcos.heroe.q.copy(ARRIBA) } marcos.heroe.s = 1; llega(); explosion.v = 0; const d = desde === 'elegir' && !reducido ? 1 : 0
     encuadra({ x: 0, y: ALTURA, z: 0, az: 45, el: 30, lado: 0, ...mide(25, 17.6) }, d); gsap.to(mundo, { mesa: 1, duration: d, ease: 'none' }); gsap.to(comun.uClaro, { value: 1, duration: d * 1.3, ease: 'none' }); gsap.to(post.uNoche, { value: 0, duration: d }); if (!d) { mundo.mesa = 1; comun.uClaro.value = 1; post.uNoche.value = 0; marcos.heroe.p.set(0, SUELO_Y + 3, 0) }
   }
-  Object.assign(tuerca, { x: 1.6, y: 0, z: -10.6, curioso: true })
+  Object.assign(tuerca, { ...EN_PASTO, y: 0, mece: 0, curioso: true })
   if (!s.nombre && NOMBRE) s.set({ nombre: NOMBRE })
   if (!estado().nombre && !s.visita) { await pideNombre(t); return }
   if (s.visita || s.retoque || desde === 'revelar') { aLibre(true); enciende(estado().nombre, tonoPantalla(s.diseno)); s.set({ retoque: false }); return }
@@ -76,7 +78,8 @@ async function cierre(t: number) {
   for (let i = 0; i < 6; i++) setTimeout(() => vigente(t) && sprites.lanza('nota', V((Math.random() - 0.5) * 8, 8, (Math.random() - 0.5) * 8), 2, { colores: ['#ffffff', '#fff0a0'], fuerza: 3, sube: 8, g: 2, vida: 1.3 }), i * 700)
   await espera(Math.max(3.4 + s.nombre.length * 0.16, Math.min(d, 5.6))); if (!vigente(t)) return; s.set({ fin: 'mensaje', ocupado: false })
   for (const l of mensaje()) { await di(l, undefined, true); if (!vigente(t)) return }
-  sprites.lanza('corazon', V(0, 8, 0), 26, { colores: ['#ff4d74', '#ff7ab8', '#ffffff'], fuerza: 9, sube: 9, radio: 5, g: 3, vida: 1.8 }); aLibre(false)
+  sprites.lanza('corazon', V(0, 8, 0), 26, { colores: ['#ff4d74', '#ff7ab8', '#ffffff'], fuerza: 9, sube: 9, radio: 5, g: 3, vida: 1.8 })
+  if (esperado(s.nombre)) await sorpresa(t); else aLibre(false)
 }
 export function aLibre(rapido: boolean) { estado().set({ fin: 'libre', dialogo: null, ocupado: false, partida: null }); vista('isometrica', rapido ? 0.01 : 1.1) }
 export function releeMensaje() { const t = nuevoTurno(); estado().set({ explota: 0, fin: 'mensaje' }); suena.menu(); void (async () => { for (const l of mensaje()) { await di(l, undefined, true); if (!vigente(t)) return } estado().set({ fin: 'libre', dialogo: null }) })() }
@@ -129,7 +132,7 @@ export function sale() { nuevoTurno(); sueltaTodo(); reposo(); suena.menu(); aLi
 export const cambiaToma = () => { const p = estado().partida; if (p) { suena.menu(); estado().set({ partida: { ...p, cerca: !p.cerca } }) } }
 
 export function cuadroRevelar(dt: number) {
-  const s = estado(); visor.obj = null; if (s.fin !== 'libre' && s.fin !== 'mensaje' && s.fin !== 'juego') return
+  const s = estado(); visor.obj = null; if (s.fin === 'gato' || s.fin === 'stickers') { cuadroSorpresa(dt); return } if (s.fin !== 'libre' && s.fin !== 'mensaje' && s.fin !== 'juego') return
   const k = 1 - Math.exp(-dt * (s.fin === 'juego' ? 8 : 6)), f = (a: 'x' | 'y' | 'z' | 'w' | 'h' | 'zoom' | 'abajo' | 'lado', b: number, e = 0.01) => { const d = b - camara[a]; camara[a] = Math.abs(d) < e ? b : camara[a] + d * k }
   const e = s.explota; explosion.v += (e - explosion.v) * (1 - Math.exp(-dt * 9)); if (Math.abs(e - explosion.v) < 0.002) explosion.v = e; post.uNoche.value = THREE.MathUtils.clamp((explosion.v - 0.12) / 0.3, 0, 1)
   if (s.fin === 'juego') {
@@ -174,4 +177,4 @@ export function presiona(quien: string, x: number, y: number): boolean {
 export function deslizaPresion(quien: string, x: number, y: number) { const m = manos.get(quien); if (m?.id !== 'cruceta') return; const h = bajoPuntero(x, y, ['cruceta'], 40); if (!h) return; const d = lado(h.p); if (d !== m.t && Math.hypot(h.p.x, h.p.y) > 0.35) aprieta(quien, 'cruceta', d) }
 
 /** Quien abre el link ve esta consola, su nombre y sus récords; nunca el mensaje. */
-export const linkCompartido = () => { const s = estado(), h = new URLSearchParams({ c: codifica(s.diseno), v: '1', n: s.nombre }); if (cartuchoPuesto(s) === 'cartucho2') h.set('j', '2'); if (s.records.gatobra) h.set('g', String(s.records.gatobra)); if (s.records.cablebra) h.set('b', String(s.records.cablebra)); return location.origin + location.pathname.replace(/index\.html$/, '') + '#' + h.toString() }
+export const linkCompartido = () => { const s = estado(), h = new URLSearchParams({ c: codifica(s.diseno), v: '1', n: s.nombre }); if (cartuchoPuesto(s) === 'cartucho2') h.set('j', '2'); if (s.pegados.length) h.set('s', codificaPegados(s.pegados)); if (s.records.gatobra) h.set('g', String(s.records.gatobra)); if (s.records.cablebra) h.set('b', String(s.records.cablebra)); return location.origin + location.pathname.replace(/index\.html$/, '') + '#' + h.toString() }

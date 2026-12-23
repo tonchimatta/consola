@@ -57,6 +57,13 @@ export const TX = {
   separar: n('Separar piezas', 'Take apart'), frente: n('Frente', 'Front'), atras: n('Atrás', 'Back'), acostada: n('Acostada', 'Lying down'),
   compartir: n('Compartir', 'Share'), cambiarColores: n('Cambiar colores', 'Change colors'), leerMensaje: n('Leer el mensaje', 'Read the message'),
   reto: n('{x} te reta: {p} en {j}.', '{x} dares you: {p} in {j}.'),
+  // sorpresa: los stickers
+  regaloDe: n('Llegó un regalo de tu polola.', 'A gift arrived from your girlfriend.'),
+  pegaCorazon: n('Es un corazón. Arrástralo y pégalo en tu consola, donde quieras.', 'It is a heart. Drag it and stick it on your console, anywhere you like.'),
+  pegaMas: n('Y venían más. Pega los que quieras; el resto me lo llevo yo.', 'And there were more. Stick on the ones you like; I will take the rest.'),
+  pegaOtra: n('Arrastra los stickers para moverlos. Los que dejes fuera me los llevo.', 'Drag the stickers to move them. I will take the ones you leave out.'),
+  pegaTodos: n('Los pusiste todos. Quedó más linda.', 'You used them all. It looks even better.'),
+  darVuelta: n('Dar vuelta la consola', 'Flip the console'), pegaListo: n('Listo', 'Done'), ponerStickers: n('Poner stickers', 'Add stickers'), moverStickers: n('Mover stickers', 'Move stickers'),
   // juego
   metaGatobra: n('Completa filas para borrarlas. Si los bloques llegan arriba, pierdes.', 'Fill rows to clear them. If the blocks reach the top, you lose.'),
   metaCablebra: n('Come manzanas para crecer. No choques con el borde ni contigo.', 'Eat apples to grow. Do not hit the wall or yourself.'),

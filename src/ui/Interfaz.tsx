@@ -11,7 +11,8 @@ import * as arma from '../stages/armar'
 import * as elige from '../stages/elegir'
 import { eligeIdioma, iniciaRegalo, repiteRegalo } from '../stages/regalo'
 import * as rev from '../stages/revelar'
-import { CARTUCHO_DE, limpia, olvida, TACTIL, useStore, useT, type JuegoId } from '../store'
+import { abreStickers, daVuelta, repiteSorpresa, terminaStickers } from '../stages/sorpresa'
+import { CARTUCHO_DE, esperado, limpia, olvida, TACTIL, useStore, useT, type JuegoId } from '../store'
 import { base as sinMarca, esTranslucido } from '../tonos'
 import { Boton, Cuadro, Retrato } from './Cuadro'
 import { Icono, type NombreIcono } from './Icono'
@@ -102,6 +103,12 @@ function Nombre() {
   )
 }
 
+/** Pegando los stickers del regalo. */
+function Stickers() {
+  const t = useT(), ocupado = useStore(s => s.ocupado), bolsa = useStore(s => s.bolsa)
+  return <Cuadro><div className="fila"><Boton disabled={ocupado} onClick={() => daVuelta()}>{t('darVuelta')}</Boton>{bolsa === 2 && <Boton activo disabled={ocupado} onClick={() => void terminaStickers()}>{t('pegaListo')}</Boton>}</div></Cuadro>
+}
+
 function Libre() {
   const t = useT(), s = useStore(), { explota, nombre, visita, records, ocupado, set } = s, N = 16, antes = useRef(0), mejor = JUEGOS.find(j => CARTUCHO_DE[j] === cartuchoPuesto(s) && records[j]) ?? JUEGOS.find(j => records[j])
   return (
@@ -117,6 +124,7 @@ function Libre() {
         <Boton activo onClick={() => { suena.elige(); set({ tarjeta: mejor ?? 'gatobra' }) }}>{t('compartir')}</Boton>
         {!visita && <Boton onClick={() => { set({ retoque: true }); elige.iniciaElegir() }}>{t('cambiarColores')}</Boton>}
         {!visita && <Boton onClick={() => rev.releeMensaje()}>{t('leerMensaje')}</Boton>}
+        {!visita && esperado(nombre) && <Boton onClick={() => void abreStickers()}>{t(s.pegados.length ? 'moverStickers' : 'ponerStickers')}</Boton>}
       </div>
     </section>
   )
@@ -150,7 +158,7 @@ function Esquina() {
   const otro = idioma === 'es' ? 'en' : 'es'
   return <>
     <div className="esquina">
-      <button type="button" className="icon" lang={otro} aria-label={t('idioma')} title={t('idioma')} onClick={() => { suena.menu(); set({ idioma: otro }); if (etapa === 'regalo') repiteRegalo(); else if (etapa === 'armar' && !useStore.getState().dialogo?.espera) calla() }}><b>{otro.toUpperCase()}</b></button>
+      <button type="button" className="icon" lang={otro} aria-label={t('idioma')} title={t('idioma')} onClick={() => { suena.menu(); set({ idioma: otro }); if (etapa === 'regalo') repiteRegalo(); else if (etapa === 'armar' && !useStore.getState().dialogo?.espera) calla(); else if (etapa === 'revelar') repiteSorpresa() }}><b>{otro.toUpperCase()}</b></button>
       {!visita && etapa !== 'regalo' && <button type="button" className="icon" aria-label={t('reiniciar')} title={t('reiniciar')} onClick={() => { suena.menu(); setAsk(true) }}><Icono n="volver" /></button>}
       <button type="button" className="icon" aria-label={t(silencio ? 'sonar' : 'silenciar')} aria-pressed={silencio} title={t(silencio ? 'sonar' : 'silenciar')} onClick={() => { despierta(); set({ silencio: !silencio }); silencia(!silencio) }}><Icono n={silencio ? 'mudo' : 'sonido'} /></button>
     </div>
@@ -170,7 +178,7 @@ export function Interfaz() {
         {etapa === 'regalo' && <Regalo />}
         {etapa === 'elegir' && <Elegir />}
         {etapa === 'armar' && <><Armar /><Vista /></>}
-        {etapa === 'revelar' && (fin === 'nombre' ? <Nombre /> : fin === 'libre' ? <><Vista solo /><Libre /></> : fin === 'juego' ? <Juego /> : <Cuadro />)}
+        {etapa === 'revelar' && (fin === 'nombre' ? <Nombre /> : fin === 'libre' ? <><Vista solo /><Libre /></> : fin === 'juego' ? <Juego /> : fin === 'stickers' ? <Stickers /> : <Cuadro />)}
       </div>
       {tarjeta && <Tarjeta />}
     </main>

@@ -6,6 +6,7 @@ import { vivas } from '../engine/poses'
 import { etiquetas, nombreCalco, pintaEtiqueta, pistas } from '../models/calcos'
 import { geometria, LINEAS } from '../models/consola'
 import { pantallaCalco } from '../models/pantalla'
+import { laminaDe } from '../models/stickers'
 import { PIEZA, PIEZAS, type PiezaId } from '../parts'
 import { useStore } from '../store'
 import { ranuraDe, tonoCartucho, tonosDe, translucida, type Diseno } from '../tonos'
@@ -25,7 +26,8 @@ export function materialPieza(id: PiezaId, d: Diseno, parte: number) {
     : id === 'placaFrontal' ? { tex: PISTAS.placaFrontal, rect: [0, 0, 8.2, 13.8] as [number, number, number, number], cara: 0, pal: 0 }
     : id === 'placaPrincipal' ? { tex: PISTAS.placaPrincipal, rect: [0, 0.1, 8, 7.6] as [number, number, number, number], cara: 0, pal: 0 }
     : undefined
-  return pixelMaterial({ tonos: tonosDe(id, d), parte, grupo: G.consola, segmentos: seg, segCara: l?.cara, segOscuro: l?.oscuro, calco })
+  const lam = laminaDe(id)
+  return pixelMaterial({ tonos: tonosDe(id, d), pega: lam ? { tex: lam.t, cara: lam.cara, c: f } : undefined, parte, grupo: G.consola, segmentos: seg, segCara: l?.cara, segOscuro: l?.oscuro, calco })
 }
 
 function useGeometria(id: PiezaId) {

@@ -21,9 +21,9 @@ import { iniciaElegir } from './elegir'
 import { iniciaRevelar } from './revelar'
 
 function mesaLimpia() {
-  mundo.mesa = 0; mundo.adornos = 0; mundo.bandejas = 1; post.uNoche.value = 0; comun.uFlor.value = 0; comun.uClaro.value = 0; explosion.v = 1
+  gsap.killTweensOf(tuerca); mundo.mesa = 0; mundo.adornos = 0; mundo.bandejas = 1; post.uNoche.value = 0; comun.uFlor.value = 0; comun.uClaro.value = 0; explosion.v = 1
   marcos.heroe.p.set(0, 12, 0); marcos.heroe.q.copy(ARRIBA); marcos.heroe.s = 1
-  PIEZAS.forEach(p => { ponEn(p.id, 'heroe'); vivas[p.id].visible = false }); apagada(tonoPantalla(estado().diseno)); Object.assign(tuerca, { ...EN_MESA, salto: 0 })
+  PIEZAS.forEach(p => { ponEn(p.id, 'heroe'); vivas[p.id].visible = false }); apagada(tonoPantalla(estado().diseno)); Object.assign(tuerca, { ...EN_MESA, salto: 0, mece: 0 })
 }
 /** Antes de todo: elegir el idioma, con el gato esperando en la mesa vacía. */
 export function iniciaIdioma() {
@@ -36,7 +36,7 @@ export function eligeIdioma(i: Idioma) { const primera = estado().etapa === 'idi
 const PAPELES = papeles.length
 let barra = 0, nivel = 0, ultimo = 0, ritmo = 1, toques = 0, abriendo = false, turno = 0
 export function iniciaRegalo() {
-  const t = turno = nuevoTurno(); base(); limpiaCorte(); estado().set({ ...VACIO, etapa: 'regalo', barra: 0, retoque: false, fin: 'sube', explota: 0 })
+  const t = turno = nuevoTurno(); base(); limpiaCorte(); estado().set({ ...VACIO, etapa: 'regalo', barra: 0, retoque: false, fin: 'sube', explota: 0, pegados: [], bolsa: 0 })
   barra = 0; nivel = 0; ultimo = 0; toques = 0; abriendo = false; mesaLimpia(); reiniciaRegalo(); herramienta.visible = true; tuerca.curioso = false; tuerca.mira.set(0, 5, 0)
   Object.assign(camara, { x: 0, y: 0, z: 0, az: 45, el: 30, w: 66, h: 40, lado: 0, abajo: 0.25 }); encuadra({ y: 3.2, ...mide(39, 21) }, reducido ? 0 : 1.8, 'power3.inOut')
   regalo.alto = 26; gsap.to(regalo, { alto: 0, duration: reducido ? 0.01 : 0.9, delay: reducido ? 0 : 0.9, ease: 'bounce.out', onComplete: () => { if (vigente(t)) { sacude(1, 4); suena.golpe(0) } } })
