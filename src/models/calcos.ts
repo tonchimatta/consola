@@ -94,7 +94,7 @@ export function pintaEtiqueta(cual: 'cartucho' | 'cartucho2', tono: Tono, polvo:
     r('#ffb14a', 2, 2, 60, 44); r('#ff7a5c', 2, 26, 60, 20); for (let i = 0; i < 60; i++) if (i % 2) r('#ff7a5c', 2 + i, 25, 1, 1)
     for (const [a, b, w, c, d] of [[2, 40, 12, '#8f2f6c', '#6a1f5a'], [14, 40, 12, '#1f98a0', '#1c5f7b'], [38, 40, 24, '#8f2f6c', '#6a1f5a'], [2, 34, 18, '#1f98a0', '#1c5f7b'], [44, 34, 18, '#ffe27a', '#dc9a2c'], [50, 28, 12, '#8f2f6c', '#6a1f5a']] as [number, number, number, string, string][]) for (let k = 0; k < w; k += 6) { r(TINTA, a + k, b, 6, 6); r(c, a + k, b, 5, 5); r(d, a + k + 3, b + 1, 2, 4) }
     for (const [a, b] of [[28, 22], [28, 28], [34, 28], [28, 34]]) { r(TINTA, a, b, 6, 6); r('#ffffff', a, b, 5, 5); r('#c6d8de', a + 3, b + 1, 2, 4) }
-    sprite(x, GATO.a, 5, 22, { k: TINTA, l: '#ffa53a', m: '#d3f03a' })
+    sprite(x, GATO.a, 5, 22, { k: TINTA, l: '#f3c98a', m: '#d3f03a' })
   } else { // noche: el cable persigue una pila
     r('#2b2f77', 2, 2, 60, 44); for (let i = 0; i < 22; i++) r(i % 3 ? '#5a5fc4' : '#ffe27a', 3 + (i * 37) % 58, 16 + (i * 23) % 29, 1, 1)
     const via: [number, number][] = [[5, 40], [5, 24], [20, 24], [20, 38], [36, 38], [36, 24], [46, 24]]

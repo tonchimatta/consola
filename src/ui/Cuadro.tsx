@@ -7,12 +7,15 @@ import { Icono } from './Icono'
 
 /* Retrato de Tuerca: 24 x 24 pixeles. */
 export const RETRATO = [
-  '........................', '.........oooooo.........', '.......oowwggwwoo.......', '......owwgwwwwgwwo......', '.....owwgwwwwwwgwwo.....', '.....owwgwwwwwwgwwo.....', 'ooo.owwwgwwwwwwgwwwo.ooo', 'onnoowwggwwwwwwggwwoonno',
-  'onpnoooooooooooooooonpno', '.onnowwwwwwwwwwwwwwonno.', '..ooggggggggggggggggoo..', '...onnnddnnnnnnddnnno...', '...onnnnnnnnnnnnnnnno...', '...onnooonnnnnnooonno...', '...oddowonnccnnowoddo...', '...onnooonccccnooonno...',
-  '...oddnonccppccnonddo...', '...onnnccccooccccnnno...', '...onnncocccccocnnnno...', '....onnccoooooccnnno....', '.....oonnccccccnnoo.....', '....olsloooooooolslo....', '...ollsllccccccllsllo...', '..olllslllcccclllslllo..']
-const BOCA: Record<number, string> = { 18: '...onnncccoppocccnnno...', 19: '....onncccoppocccnno....' }
-const CIERRA: Record<number, string> = { 13: '...onnnnnnnnnnnnnnnno...', 14: '...oddnnnnnccnnnnnddo...' }
-export const COL: Record<string, string> = { o: '#12380f', w: '#ffffff', g: '#b9cfd6', n: '#f59a45', d: '#c0602c', p: '#f79a96', c: '#fff1d8', l: '#c9f02e', s: '#dfe5e8' }
+  '........................', '.........oooooo.........', '.......oowwggwwoo.......', '.oo...owwgwwwwgwwo...oo.',
+  'occo.owwgwwwwwwgwwo.occo', 'ocpcoowwgwwwwwwgwwoocpco', 'ocppowwwgwwwwwwgwwwoppco', 'ocpooggggggggggggggoopco',
+  '.obcoooooooooooooooocbo.', '..obccccccccccccccccbo..', '..obccxxxxccccxxxxccbo..', '..orrxccccxccxccccxrro..',
+  '..obxxcwocxxxxcwocxxbo..', '..orrxcoocxmmxcoocxrro..', '..obcxcoocxmmxcoocxcbo..', '..orrcxxxxmppmxxxxcrro..',
+  '..obcccmmmmoommmmcccbo..', '...obccmmmommommmccbo...', '....obbcmmmmmmmmcbbo....', '.....oobbmmmmmmbboo.....',
+  '....olsloooooooolslo....', '...ollsllmmmmmmllsllo...', '..olllslllmmmmlllslllo..', '..olllslllmmmmlllslllo..']
+const BOCA: Record<number, string> = { 17: '...obccmmmoooommmccbo...', 18: '....obbcmmoppommcbbo....' }
+const CIERRA: Record<number, string> = { 12: '..obxxccccxxxxccccxxbo..', 13: '..orrxccccxmmxccccxrro..', 14: '..obcxooooxmmxooooxcbo..' }
+export const COL: Record<string, string> = { o: '#12380f', w: '#ffffff', g: '#b9cfd6', c: '#fbe6b4', b: '#d99550', r: '#7a4a2c', m: '#fff8ea', p: '#f08f86', x: '#6b3a2b', l: '#c9f02e', s: '#dfe5e8' }
 const COL_CARTA: Record<string, string> = { o: '#12380f', w: '#ffffff', p: '#dbe5c9', r: '#ff4d74', R: '#ffc2d0' }
 /* Sobre con sello de corazón: aparece cuando el texto es la carta y no la voz de Tuerca. */
 const SOBRE = [
