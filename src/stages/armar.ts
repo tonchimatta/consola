@@ -184,7 +184,8 @@ function crece() { gsap.to(comun.uFlor, { value: avance(estado()), duration: 1.2
 /** Una pila al revés no baja del todo mientras no la aplaste la tapa. */
 function chueca(id: PiezaId) { const s = estado(), mal = alReves(s, id) && !tiene(s, 'tapa') ? 1 : 0, v = vivas[id]; if (v.chueca !== mal) { gsap.to(v, { chueca: mal, duration: 0.22, ease: 'back.out(3)' }) } return !!mal }
 async function coloca(id: PiezaId, k: PiezaId, solo = false) {
-  const t = turno; cambia(id, k); const d = PIEZA[k], v = vivas[k], cart = CARTUCHOS.includes(k); limpiaPista(); mueveAlgo(); enViaje.add(k)
+  const t = turno, volaba = id !== k && enViaje.has(k); cambia(id, k); if (volaba) vuelve(id) // la gemela venía de vuelta a la mesa
+  const d = PIEZA[k], v = vivas[k], cart = CARTUCHOS.includes(k); limpiaPista(); mueveAlgo(); enViaje.add(k)
   v.sale = d.tornillo ? 1 : 0; if (cart) v.desliza = 3.6
   await new Promise<void>(r => encaja(k, d.mitad, solo ? quieto(0.42) : 0.16, { ease: solo ? 'power2.inOut' : 'power2.in', arco: solo ? 3 : 0, fin: r })); if (!vigente(t)) return
   if (cart) { suena.desliza(); await new Promise<void>(r => gsap.to(v, { desliza: 0, duration: quieto(0.38), ease: 'power3.in', onComplete: r })); if (!vigente(t)) return }
@@ -345,8 +346,9 @@ export function iniciaArmar(anim: boolean) {
   PIEZAS.forEach((p, i) => {
     const v = vivas[p.id], enc = p.id.startsWith('carcasa') || s.puestas.includes(p.id); v.visible = true; if (PILAS.includes(p.id)) v.giro = s.vuelta[p.id] ?? 0
     if (anim && !reducido) {
-      const d = 0.1 + i * 0.035; if (p.tornillo) v.sale = 1; gsap.to(v, { escala: 1, duration: 0.5, delay: d })
+      const d = 0.1 + i * 0.035; if (p.tornillo) v.sale = 1
       if (enc) encaja(p.id, p.mitad, 0.7, { arco: 2.5, delay: d }); else if (p.id === 'cable') { suelta('cable', 'mundo'); setTimeout(() => { if (vigente(t)) v.cuelga = true }, 700) } else { enViaje.add(p.id); aLaMesa(p.id, 0.7, { arco: 3.5, delay: d, fin: () => { enViaje.delete(p.id); suena.vuela(i) } }) }
+      gsap.to(v, { escala: 1, duration: 0.5, delay: d }) // va después: al soltar una pieza se cancelan sus animaciones
     } else {
       gsap.killTweensOf(v); v.escala = 1; if (enc) { ponEn(p.id, p.mitad); if (p.tornillo) v.sale = s.sale[p.id] ?? 1; if (PILAS.includes(p.id)) v.chueca = alReves(s, p.id) && !tiene(s, 'tapa') ? 1 : 0 } else { ponEnMesa(p.id); if (p.id === 'cable') v.cuelga = true }
     }

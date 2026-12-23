@@ -66,10 +66,12 @@ export function pose(id: PiezaId, P: THREE.Vector3, Q: THREE.Quaternion) {
   P.multiplyScalar(m.s).applyQuaternion(m.q).add(m.p); P.y += v.arco
   Q.premultiply(m.q)
 }
+/** Viaje en curso de cada pieza: al soltarla se cancela, para que uno viejo no la mueva ni la esconda. */
+const viajes: Partial<Record<PiezaId, gsap.core.Tween>> = {}
 /** Cambia de marco sin que la pieza se mueva en pantalla; queda libre (mezcla 0). */
 export function suelta(id: PiezaId, marco: Marco) {
   const v = vivas[id], P = new THREE.Vector3(), Q = new THREE.Quaternion()
-  gsap.killTweensOf(v); pose(id, P, Q); v.arco = 0
+  viajes[id]?.kill(); gsap.killTweensOf(v); pose(id, P, Q); v.arco = 0
   const m = marcos[marco]; _q.copy(m.q).invert()
   v.p.copy(P).sub(m.p).applyQuaternion(_q).divideScalar(m.s); v.q.copy(_q).multiply(Q); v.marco = marco; v.mezcla = 0; v.cuelga = false
 }
@@ -82,14 +84,14 @@ export function encaja(id: PiezaId, marco: Marco, dur = 0.35, o: { arco?: number
 /** Lleva la pieza a un lugar libre del mundo. */
 export function viaja(id: PiezaId, p: THREE.Vector3, q: THREE.Quaternion, dur = 0.5, o: { arco?: number; delay?: number; ease?: string; fin?: () => void } = {}) {
   suelta(id, 'mundo'); const v = vivas[id], p0 = v.p.clone(), q0 = v.q.clone(), k = { t: 0 }
-  gsap.to(k, { t: 1, duration: dur, delay: o.delay ?? 0, ease: o.ease ?? 'power2.inOut', onUpdate: () => { if (v.marco !== 'mundo') return; v.p.lerpVectors(p0, p, k.t); v.q.slerpQuaternions(q0, q, k.t) }, onComplete: o.fin })
+  viajes[id] = gsap.to(k, { t: 1, duration: dur, delay: o.delay ?? 0, ease: o.ease ?? 'power2.inOut', onUpdate: () => { if (v.marco !== 'mundo') return; v.p.lerpVectors(p0, p, k.t); v.q.slerpQuaternions(q0, q, k.t) }, onComplete: o.fin })
   if (o.arco) gsap.to(v, { arco: o.arco, duration: dur / 2, delay: o.delay ?? 0, ease: 'sine.out', yoyo: true, repeat: 1 })
 }
 export function aLaMesa(id: PiezaId, dur = 0.5, o: { arco?: number; delay?: number; ease?: string; fin?: () => void } = {}) {
   const p = new THREE.Vector3(), q = new THREE.Quaternion(); mesa(id, p, q); viaja(id, p, q, dur, o)
 }
-export function ponEnMesa(id: PiezaId) { const v = vivas[id]; gsap.killTweensOf(v); v.marco = 'mundo'; v.mezcla = 0; v.cuelga = false; v.arco = 0; v.sale = PIEZA[id].tornillo ? 1 : 0; v.desliza = 0; v.chueca = 0; mesa(id, v.p, v.q) }
-export function ponEn(id: PiezaId, marco: Marco) { const v = vivas[id]; gsap.killTweensOf(v); v.marco = marco; v.mezcla = 1; v.cuelga = false; v.arco = 0; v.sale = 0; v.desliza = 0; v.chueca = 0 }
+export function ponEnMesa(id: PiezaId) { const v = vivas[id]; viajes[id]?.kill(); gsap.killTweensOf(v); v.marco = 'mundo'; v.mezcla = 0; v.cuelga = false; v.arco = 0; v.sale = PIEZA[id].tornillo ? 1 : 0; v.desliza = 0; v.chueca = 0; mesa(id, v.p, v.q) }
+export function ponEn(id: PiezaId, marco: Marco) { const v = vivas[id]; viajes[id]?.kill(); gsap.killTweensOf(v); v.marco = marco; v.mezcla = 1; v.cuelga = false; v.arco = 0; v.sale = 0; v.desliza = 0; v.chueca = 0 }
 /** Mueve un marco completo. */
 const enCurso: Partial<Record<Marco, gsap.core.Tween>> = {}
 export function mueveMarco(m: Marco, p: THREE.Vector3, q: THREE.Quaternion, dur: number, o: { alto?: number; ease?: string; delay?: number; s?: number; fin?: () => void } = {}) {
