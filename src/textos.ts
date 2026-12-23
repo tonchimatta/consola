@@ -26,8 +26,8 @@ export const TX = {
   otraPieza: n('Siguiente pieza', 'Next part'), sorprende: n('Todo al azar', 'Randomize all'), deshacer: n('Deshacer', 'Undo'), aArmar: n('Empezar a armar', 'Start building'), guardar: n('Guardar colores', 'Save colors'),
   // armado
   intro1: n('Acá está todo. Toma las piezas y descubre dónde calzan. El orden lo decides tú, pero ojo: unas tapan a otras.', 'Everything is here. Grab the parts and find where they fit. The order is up to you, but careful: some cover others.'),
-  intro2: n('Arrastra el fondo para mirar desde otro lado y usa la rueda para acercarte. También sirven los controles de la esquina.', 'Drag the background to look from another side and scroll to zoom. The corner controls work too.'),
-  intro2Tactil: n('Arrastra el fondo para mirar desde otro lado y pellizca para acercarte. También sirven los controles de la esquina.', 'Drag the background to look from another side and pinch to zoom. The corner controls work too.'),
+  intro2: n('Arrastra para mirar desde otro lado y usa la rueda para acercarte. Las piezas sueltas se toman; la consola se da vuelta con un clic.', 'Drag to look from another side and scroll to zoom. Loose parts can be picked up; the console flips over with a click.'),
+  intro2Tactil: n('Arrastra para mirar desde otro lado y pellizca para acercarte. Las piezas sueltas se toman; la consola se da vuelta con un toque.', 'Drag to look from another side and pinch to zoom. Loose parts can be picked up; the console flips over with a tap.'),
   intro3: n('¿Dudas? Apriétame cuando quieras y te doy una pista.', 'Stuck? Press me anytime and I will give you a hint.'),
   pideme: n('¿Una pista? Apriétame.', 'Need a hint? Press me.'),
   pista: n('Pista', 'Hint'), pideAyuda: n('Pedirle una pista a Tuerca', 'Ask Tuerca for a hint'),
@@ -41,7 +41,7 @@ export const TX = {
   sinPilas: n('¿Y las pilas? Esa tapa cerró muy fácil.', 'What about the batteries? That cover closed too easily.'),
   usaDestornillador: n('Para apretar los tornillos, toma el destornillador y pásalo por encima de ellos.', 'To tighten the screws, take the screwdriver and run it over them.'),
   nadaQueGirar: n('Todavía no hay ningún tornillo puesto donde usarlo.', 'There is no screw in place to use it on yet.'),
-  arrastraMitad: n('Tómala y arrástrala para darla vuelta.', 'Grab it and drag to flip it over.'),
+  hace_voltea: n('Clic para darla vuelta', 'Click to flip it over'), hace_abre: n('Clic para abrirla', 'Click to open it'), hace_cierra: n('Llévala sobre la otra mitad', 'Bring it over the other half'),
   arrastraCierra: n('Esa mitad se toma y se lleva sobre la otra para cerrarla.', 'Grab that half and bring it over the other one to close it.'),
   soplo: n('Volvió a brillar. Listo para usar.', 'It shines again. Ready to use.'),
   loHago: n('¿Quieres que lo haga yo?', 'Do you want me to do it?'), siHazlo: n('Sí, hazlo', 'Yes, do it'), yoPuedo: n('Yo puedo', 'I can do it'),
@@ -84,7 +84,7 @@ export type Clave = keyof typeof TX
 
 /** Por qué una pieza no entra, no sale o no se mueve. {p} es la pieza que estorba. */
 export const RAZON: Record<Razon, Texto> = {
-  boca: n('Eso va por dentro. Toma la carcasa y arrástrala para darla vuelta.', 'That goes inside. Grab the shell and drag to flip it over.'),
+  boca: n('Eso va por dentro. Toca la carcasa, sin arrastrar, para darla vuelta.', 'That goes inside. Press the shell, without dragging, to flip it over.'),
   porFuera: n('Eso va por fuera, y ese lado está contra la mesa.', 'That goes on the outside, and that side is against the table.'),
   cerrada: n('La consola ya está cerrada. Habría que abrirla.', 'The console is already closed. You would have to open it.'),
   abierta: n('Eso va por detrás, cuando las dos mitades estén juntas.', 'That goes on the back, once both halves are together.'),
@@ -160,9 +160,9 @@ export const CLARO: Record<string, Texto> = {
   afloja: n('Toca el tornillo marcado y el destornillador lo suelta.', 'Press the marked screw and the screwdriver loosens it.'),
   gira: n('Haz clic en la pila marcada para darla vuelta.', 'Click the marked battery to turn it around.'),
   limpia: n('Haz clic en {p} para soplarle el polvo.', 'Click {p} to blow the dust off.'),
-  voltea: n('Toma la carcasa y arrástrala hacia un lado para darla vuelta.', 'Grab the shell and drag it sideways to flip it over.'),
+  voltea: n('Toca la carcasa, sin arrastrar, para darla vuelta.', 'Press the shell, without dragging, to flip it over.'),
   cierra: n('Toma la mitad de la derecha y llévala sobre la otra.', 'Grab the half on the right and bring it over the other one.'),
-  abre: n('Toma la mitad de arriba y arrástrala hacia la derecha.', 'Grab the top half and drag it to the right.'),
+  abre: n('Toca la consola, sin arrastrar, y se abre.', 'Press the console, without dragging, and it opens.'),
   enciende: n('Aprieta Encender.', 'Press Turn on.'),
 }
 export const lee = (t: Texto, i: Idioma, v: Record<string, string | number> = {}) => t[i].replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? '')).replace(/^./, c => c.toUpperCase())

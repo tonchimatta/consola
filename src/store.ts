@@ -41,7 +41,7 @@ type Estado = Armado & {
   /** Eligiendo colores con la consola ya armada. */
   retoque: boolean
   /** Nombre de la pieza bajo el cursor. */
-  rotulo: { id: PiezaId | 'destornillador'; x: number; y: number } | null
+  rotulo: { id: PiezaId | 'destornillador'; hace?: 'voltea' | 'abre' | 'cierra'; x: number; y: number } | null
   /** Enseñando los controles de la vista. */
   ensena: boolean
   /** Cartucho puesto a jugar. `empezo` es falso en la portada; `fin`, verdadero al perder. */

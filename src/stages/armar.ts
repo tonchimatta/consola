@@ -70,26 +70,35 @@ async function termina(que: Que, desde: number, s: number) {
   reposo(); estado().set({ ocupado: false }); lista()
 }
 const xyz = (v: THREE.Vector3) => ({ x: v.x, y: v.y, z: v.z })
-type Mitad = { que: Que; x: number; y: number; w: THREE.Vector3; alto: number; t: number; s: number; no: No; dicho: boolean }
-let mitad: Mitad | null = null
-function tomaMitad(x: number, y: number, h: Toque) {
-  const s = estado(), que: Que = s.cerrada ? (!s.arriba && !porQueNoAbre(s) ? 'abre' : 'voltea') : h.id === 'carcasaTrasera' || marcoDe(h.id) === 'atras' ? 'cierra' : 'voltea'
-  const alto = 1.8; mitad = { que, x, y, w: enPlano(x, y, alto)?.clone() ?? V(0, 0, 0), alto, t: 0, s: 1, no: permiso(que), dicho: false }; if (que === 'cierra' && !tiene(s, 'cable')) gsap.to(colgado.v, { ...xyz(COLGADO.adentro), duration: 0.3 })
+/** Lo que se puede hacer con un casco: juntar las mitades es a mano; dar vuelta y abrir, con un clic. */
+function queHace(id: PiezaId): Que { const s = estado(); return s.cerrada ? (!s.arriba && !porQueNoAbre(s) ? 'abre' : 'voltea') : id === 'carcasaTrasera' ? 'cierra' : 'voltea' }
+/** Un clic en la consola: la da vuelta o la abre, hacia el lado donde se tocó. */
+export function tocaCasco(x: number) {
+  if (estado().ocupado) return; const que = queHace('carcasaFrontal'), no = permiso(que); if (no) { queja(no); return }
+  void termina(que, 0, x < aPantalla(marcos.frente.p).x ? -1 : 1)
 }
-const marcoDe = (id: PiezaId) => tiene(estado(), id) || id.startsWith('carcasa') ? PIEZA[id].mitad : null
-export function mueveMitad(x: number, y: number) {
-  const m = mitad; if (!m) return; const w = enPlano(x, y, m.alto, P); if (!w) return
-  const dx = w.x - m.w.x, px = (x - m.x) / pxPorCm(); let t = m.que === 'cierra' ? -dx / 11 : m.que === 'abre' ? dx / 8 : Math.abs(px) / 8.5
-  if (m.que === 'voltea' && Math.abs(px) > 0.3) m.s = Math.sign(px)
-  t = Math.max(0, Math.min(1, t)); if (m.no) { t = Math.min(0.09, t * 0.35); if (t > 0.06 && !m.dicho) { m.dicho = true; queja(m.no) } }
-  m.t = t; aMedias(m.que, t, m.s)
+/* La mitad de atrás, suelta sobre la mesa, se lleva con la mano hasta la otra. Si no cierra todavía, o si se
+   arrastra hacia otro lado, lo que se mueve es la vista. */
+const ALTO = 1.8
+let mitad: { x: number; y: number; w: THREE.Vector3; t: number; va: boolean } | null = null
+function tomaMitad(x: number, y: number) { mitad = { x, y, w: enPlano(x, y, ALTO)?.clone() ?? V(0, 0, 0), t: 0, va: false } }
+/** Devuelve false si este arrastre no es para cerrar. */
+export function mueveMitad(x: number, y: number): boolean {
+  const m = mitad; if (!m) return false
+  if (!m.va) {
+    const dx = x - m.x, dy = y - m.y, d = Math.hypot(dx, dy); if (d < 6) return true
+    const b = { ...aPantalla(marcos.frente.p) }, a = aPantalla(marcos.atras.p), l = Math.hypot(b.x - a.x, b.y - a.y) || 1; if (permiso('cierra') || (dx * (b.x - a.x) + dy * (b.y - a.y)) / (d * l) < 0.6) { mitad = null; return false }
+    m.va = true; suena.toma(); vibra(8); if (!tiene(estado(), 'cable')) gsap.to(colgado.v, { ...xyz(COLGADO.adentro), duration: 0.3 })
+  }
+  const w = enPlano(x, y, ALTO, P); if (w) { m.t = Math.max(0, Math.min(1, (m.w.x - w.x) / 11)); aMedias('cierra', m.t, 1) }
+  return true
 }
-export function sueltaMitad() {
+export function sueltaMitad(cierra = true) {
   const m = mitad; mitad = null; if (!m) return
-  if (m.t < 0.01) { dice(tx(m.que === 'cierra' ? 'arrastraCierra' : 'arrastraMitad'), 3); return }
-  if (!m.no && m.t > 0.42) { void termina(m.que, m.t, m.s); return }
-  if (m.que === 'cierra') gsap.to(colgado.v, { ...xyz(COLGADO.afuera), duration: 0.3 })
-  const t = turno; estado().set({ ocupado: true }); void anima(m.t, 0, quieto(0.35), v => aMedias(m.que, v, m.s), 'back.out(2)').then(() => { if (vigente(t)) { reposo(); estado().set({ ocupado: false }) } })
+  if (!m.va) { const no = permiso('cierra'); if (!cierra) return; if (no) queja(no); else dice(tx('arrastraCierra'), 3); return }
+  if (cierra && m.t > 0.42) { void termina('cierra', m.t, 1); return }
+  gsap.to(colgado.v, { ...xyz(COLGADO.afuera), duration: 0.3 })
+  const t = turno; estado().set({ ocupado: true }); void anima(m.t, 0, quieto(0.35), v => aMedias('cierra', v, 1), 'back.out(2)').then(() => { if (vigente(t)) { reposo(); estado().set({ ocupado: false }) } })
 }
 
 /* ---------- piezas ---------- */
@@ -112,28 +121,32 @@ function cambia(a: PiezaId, b: PiezaId) {
 function queja(n: NonNullable<No>) { suena.choca(); vibra(30); mueveAlgo(); dice(lee1(RAZON[n.r], n.por ? { p: nombreDe(n.por) } : {}), 3.5) }
 function brinca(id: PiezaId, alto = 0.6) { const v = vivas[id]; gsap.killTweensOf(v, 'arco'); gsap.fromTo(v, { arco: 0 }, { arco: alto, duration: 0.1, yoyo: true, repeat: 1, ease: 'sine.out' }) }
 
-type Toma = { id: PiezaId; x0: number; y0: number; dx: number; dy: number; x: number; y: number; cerca: PiezaId | null; choca: PiezaId | null; alzada: boolean; no: No; toque: Toque }
+type Toma = { id: PiezaId; x0: number; y0: number; dx: number; dy: number; x: number; y: number; cerca: PiezaId | null; choca: PiezaId | null; alzada: boolean; no: No }
 let toma: Toma | null = null
 const sueltas = () => TODOS.filter(id => !id.startsWith('carcasa') && !tiene(estado(), id) && !enViaje.has(id))
 /** Piezas puestas a las que se llega con la mano, aunque otra cosa las sujete. */
 const alcanzables = () => { const s = estado(); return s.puestas.filter(id => { if (enViaje.has(id)) return false; const n = porQueNoSale(s, id); return !n || n.r === 'apretado' || n.r === 'sujeta' || n.r === 'tapado' }) }
 function busca(x: number, y: number): { t: 'pieza' | 'mitad'; h: Toque } | null {
-  const a = bajoPuntero(x, y, alcanzables(), 7), b = bajoPuntero(x, y, sueltas(), 11), c = bajoPuntero(x, y, CASCOS, 0)
+  const a = bajoPuntero(x, y, alcanzables(), 7, true), b = bajoPuntero(x, y, sueltas(), 11, true), c = bajoPuntero(x, y, CASCOS, 0)
   if (a && (!b || a.d <= b.d)) return { t: 'pieza', h: a }; if (b && (!c || b.d < c.d + 0.4)) return { t: 'pieza', h: b }; return c ? { t: 'mitad', h: c } : null
 }
-/** Qué se toma en este punto. La entrada usa la respuesta para saber qué está haciendo la mano. */
-export function agarra(x: number, y: number): 'pieza' | 'mitad' | 'mano' | '' {
+/** Qué se toma en este punto. La entrada usa la respuesta para saber qué está haciendo la mano; un `casco` no se toma: arrastrar desde ahí mueve la vista. */
+export function agarra(x: number, y: number): 'pieza' | 'mitad' | 'mano' | 'casco' | '' {
   const s = estado(); if (s.ocupado) return ''; mueveAlgo(); if (sobreHerramienta(x, y)) { tomaHerramienta(x, y); return 'mano' }
   const b = busca(x, y); if (!b) return ''
-  if (b.t === 'mitad') { tomaMitad(x, y, b.h); return 'mitad' }
-  toma = { id: b.h.id, x0: x, y0: y, dx: 0, dy: 0, x, y, cerca: null, choca: null, alzada: false, no: tiene(s, b.h.id) ? porQueNoSale(s, b.h.id) : null, toque: b.h }; return 'pieza'
+  if (b.t === 'mitad') { if (queHace(b.h.id) !== 'cierra') return 'casco'; tomaMitad(x, y); return 'mitad' }
+  toma = { id: b.h.id, x0: x, y0: y, dx: 0, dy: 0, x, y, cerca: null, choca: null, alzada: false, no: tiene(s, b.h.id) ? porQueNoSale(s, b.h.id) : null }; return 'pieza'
 }
-export function bajoCursor(x: number, y: number): PiezaId | 'destornillador' | 'mitad' | null { if (estado().ocupado) return null; if (sobreHerramienta(x, y)) return 'destornillador'; const b = busca(x, y); return b ? b.t === 'mitad' ? 'mitad' : b.h.id : null }
-/** Devuelve true si la pieza está sujeta y lo que se mueve es la mitad completa. */
-export function arrastra(x: number, y: number): boolean {
-  const a = toma; if (!a) return false; a.x = x; a.y = y; if (a.alzada || Math.hypot(x - a.x0, y - a.y0) < 6) return false
-  if (a.no) { toma = null; if (a.no.r === 'apretado') { queja(a.no); return false } tomaMitad(a.x0, a.y0, a.toque); mueveMitad(x, y); return true }
-  levanta(a); return false
+/** Lo que hay bajo el mouse, para el cursor y el rótulo. `suelto`: se puede llevar con la mano. */
+export function bajoCursor(x: number, y: number): { id: PiezaId | 'destornillador'; hace?: Que; suelto: boolean } | null {
+  const s = estado(); if (s.ocupado) return null; if (sobreHerramienta(x, y)) return { id: 'destornillador', suelto: true }; const b = busca(x, y); if (!b) return null
+  if (b.t === 'mitad') { const hace = queHace(b.h.id); return { id: b.h.id, hace, suelto: hace === 'cierra' } } return { id: b.h.id, suelto: !tiene(s, b.h.id) || !porQueNoSale(s, b.h.id) }
+}
+/** Si la pieza está sujeta, arrastrar mueve otra cosa: la mitad de atrás, si está suelta, o la vista. */
+export function arrastra(x: number, y: number): 'pieza' | 'mitad' | 'fondo' {
+  const a = toma; if (!a) return 'pieza'; a.x = x; a.y = y; if (a.alzada || Math.hypot(x - a.x0, y - a.y0) < 6) return 'pieza'
+  if (a.no) { toma = null; if (estado().cerrada || PIEZA[a.id].mitad !== 'atras') return 'fondo'; tomaMitad(a.x0, a.y0); return mueveMitad(x, y) ? 'mitad' : 'fondo' }
+  levanta(a); return 'pieza'
 }
 function levanta(a: Toma) {
   const s = estado(), id = a.id, puesta = tiene(s, id); suelta(id, 'mundo'); vivas[id].desliza = 0; if (PIEZA[id].tornillo) vivas[id].sale = 1; if (vivas[id].chueca) gsap.to(vivas[id], { chueca: 0, duration: 0.15 })
@@ -148,7 +161,7 @@ export function suelta_() {
   if (a.choca) { const n = porQueNoEntra(estado(), a.choca); if (n) queja(n) } else suena.vuelve()
   vuelve(a.id)
 }
-export const cancela = () => { if (toma?.alzada) vuelve(toma.id); toma = null; if (mitad) { mitad.t = Math.max(0.02, mitad.t); mitad.no ??= { r: 'cableado' }; sueltaMitad() } if (sujeta) { sujeta = false; if (!trabajando) guardaHerramienta() } }
+export const cancela = () => { if (toma?.alzada) vuelve(toma.id); toma = null; sueltaMitad(false); if (sujeta) { sujeta = false; if (!trabajando) guardaHerramienta() } }
 function vuelve(id: PiezaId) {
   enViaje.add(id); const listo = () => { enViaje.delete(id) }
   if (id !== 'cable') return aLaMesa(id, quieto(0.45), { arco: 1, fin: listo })

@@ -26,9 +26,6 @@ const listos = () => cuchillo.tramos.filter(Boolean).length
 function enCaja(x: number, y: number) { const o = regalo.obj; if (!o || !enPlano(x, y, TAPA, p)) return null; return o.worldToLocal(p) }
 const mundo = (v: THREE.Vector3) => regalo.obj ? regalo.obj.localToWorld(v.clone()) : v.clone()
 
-const cajon = new THREE.Box3(V(-CAJA.x - 1, 0, -L - 1), V(CAJA.x + 1, CAJA.y + 2.5, L + 1)), inv = new THREE.Matrix4(), r2 = new THREE.Ray()
-/** La caja está girada: se mide en sus propias coordenadas. */
-export function sobreCaja(r: THREE.Ray) { return !!regalo.obj && r2.copy(r).applyMatrix4(inv.copy(regalo.obj.matrixWorld).invert()).intersectsBox(cajon) }
 
 export function limpiaCorte() { fase = 'no'; sujeto = false; donde = 'mesa'; gsap.killTweensOf([cuchillo, cuchillo.p]); Object.assign(cuchillo, { visible: false, hoja: 0, tramos: [], guia: false }) }
 export async function iniciaCorte(t: number, alAvanzar: (k: number) => void, alTerminar: () => void) {
@@ -44,7 +41,8 @@ export async function iniciaCorte(t: number, alAvanzar: (k: number) => void, alT
 }
 function invita() { if (reducido || donde !== 'mesa' || sujeto) return; gsap.killTweensOf(cuchillo.p); gsap.fromTo(cuchillo.p, { y: REPOSO.y }, { y: REPOSO.y + 0.8, duration: 0.16, yoyo: true, repeat: 3, repeatDelay: 0.02, ease: 'sine.out', delay: 0.5, onComplete: () => { if (!sujeto && fase === 'listo' && donde === 'mesa') gsap.delayedCall(2.6, invita) } }) }
 
-/** Se toma tocando el cortacartón o cualquier parte de la caja. */
+/** El cortacartón se toma tocándolo a él o cualquier parte de la tapa. Desde los lados de la caja se mueve la vista. */
+export function sobreTapa(x: number, y: number) { const m = enCaja(x, y); return !!m && m.x > -CAJA.x - (donde === 'mesa' ? 0.3 : 3) && m.x < CAJA.x + 0.3 && Math.abs(m.z) < L + 1.5 }
 export function agarraCorte(x: number, y: number) {
   if (fase !== 'listo') return; sujeto = true; gsap.killTweensOf(cuchillo.p); suena.toma(); vibra(8); if (cuchillo.hoja < 1) { suena.gira(1); gsap.to(cuchillo, { hoja: 1, duration: 0.12 }) } mueveCorte(x, y)
 }

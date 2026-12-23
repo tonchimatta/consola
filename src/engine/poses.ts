@@ -94,6 +94,8 @@ export function ponEnMesa(id: PiezaId) { const v = vivas[id]; viajes[id]?.kill()
 export function ponEn(id: PiezaId, marco: Marco) { const v = vivas[id]; viajes[id]?.kill(); gsap.killTweensOf(v); v.marco = marco; v.mezcla = 1; v.cuelga = false; v.arco = 0; v.sale = 0; v.desliza = 0; v.chueca = 0 }
 /** Mueve un marco completo. */
 const enCurso: Partial<Record<Marco, gsap.core.Tween>> = {}
+/** Deja un marco donde va, a medio camino. */
+export const frenaMarco = (m: Marco) => { enCurso[m]?.kill() }
 export function mueveMarco(m: Marco, p: THREE.Vector3, q: THREE.Quaternion, dur: number, o: { alto?: number; ease?: string; delay?: number; s?: number; fin?: () => void } = {}) {
   const k = marcos[m], p0 = k.p.clone(), q0 = k.q.clone(), s0 = k.s, a = { t: 0 }
   gsap.killTweensOf(k); enCurso[m]?.kill()

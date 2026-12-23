@@ -35,9 +35,9 @@ const CUELGA = FOCO.clone().addScaledVector(HACIA, 11).addScaledVector(SUBE, -0.
 const PUESTO = { x: -14.4, z: 9.4 }
 
 let lista = false, enGarra: PiezaId | null = null, agarrada = false, ancho = 0, largo = 0, tapado = 0, cuadros = 0
-const alza = Object.fromEntries(EXPUESTAS.map(id => [id, { t: 0, pop: 0 }])) as Record<PiezaId, { t: number; pop: number }>
+const alza = Object.fromEntries(EXPUESTAS.map(id => [id, { t: 0, pop: 0, gx: 0, gy: 0 }])) as Record<PiezaId, { t: number; pop: number; gx: number; gy: number }>
 const paso = { k: 1 }, desde = V(0, 0, 0), punta = V(0, 0, 0), antes = V(0, 0, 0)
-const vaiven = { a: 0, v: 0, vx: 0 }, giro = { x: 0, y: 0, mx: 0, my: 0, mano: false }
+const vaiven = { a: 0, v: 0, vx: 0 }, giro = { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0, mano: false }
 const P = V(0, 0, 0), Q = new THREE.Quaternion(), q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), u = V(0, 0, 0), eu = new THREE.Euler()
 
 /* Las piezas chicas cuelgan más ampliadas que las grandes. */
@@ -68,7 +68,7 @@ export function iniciaElegir(anim = true) {
   apagada(tonoPantalla(s.diseno)); led(false); const d = anim && !reducido ? 1.1 : 0
   gsap.to(post.uNoche, { value: 0, duration: d * 0.8, ease: 'none' }); gsap.to(mundo, { mesa: 0, duration: d * 0.8, ease: 'none' }); mundo.adornos = 1; mundo.bandejas = 1; gsap.to(comun.uClaro, { value: 0, duration: d }); suena.noche(false)
   gsap.killTweensOf(tuerca); if (d) gsap.to(tuerca, { ...PUESTO, duration: 0.5, ease: 'power1.inOut' }); else Object.assign(tuerca, PUESTO); Object.assign(tuerca, { y: EN_MESA.y, visible: true, curioso: true }); tuerca.mira.copy(CUELGA)
-  garra.visible = false; garra.abre = 1; garra.q.copy(FRENTE); punta.copy(CUELGA).addScaledVector(SUBE, 24); garra.p.copy(punta); Object.assign(vaiven, { a: 0, v: 0, vx: 0 }); Object.assign(giro, { x: 0, y: 0, mx: 0, my: 0, mano: false })
+  garra.visible = false; garra.abre = 1; garra.q.copy(FRENTE); punta.copy(CUELGA).addScaledVector(SUBE, 24); garra.p.copy(punta); Object.assign(vaiven, { a: 0, v: 0, vx: 0 }); Object.assign(giro, { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0, mano: false })
   PIEZAS.forEach((p, i) => {
     const v = vivas[p.id], m = MUESTRA.get(p.id); if (v.marco !== 'heroe') ponEn(p.id, 'heroe'); if (!d) v.escala = m ? m.e : 0; v.visible = true; gsap.killTweensOf(v)
     if (!m) { viaja(p.id, V(v.obj?.position.x ?? 0, -4, v.obj?.position.z ?? 0), v.obj?.quaternion.clone() ?? ARRIBA, d * 0.7 || 0.01, { fin: () => { v.visible = false } }); gsap.to(v, { escala: 0.01, duration: d * 0.6 }); return }
@@ -80,9 +80,9 @@ export function iniciaElegir(anim = true) {
 
 /** La pinza suelta lo que lleva, baja a buscar otra pieza y la cuelga al centro. */
 function levanta(id: PiezaId) {
-  if (enGarra === id) return; const d = reducido ? 0.01 : 1; enGarra = id; agarrada = false
+  if (enGarra === id) return; const d = reducido ? 0.01 : 1; if (enGarra) Object.assign(alza[enGarra], { gx: giro.x, gy: giro.y }); enGarra = id; agarrada = false
   for (const k of EXPUESTAS) if (k !== id && (alza[k].t > 0 || gsap.isTweening(alza[k]))) { gsap.killTweensOf(alza[k]); gsap.to(alza[k], { t: 0, duration: 0.3 * d, ease: 'power2.in' }) }
-  Object.assign(giro, { x: 0, y: 0, mano: false }); centra(); desde.copy(punta); gsap.killTweensOf([paso, garra, alza[id]]); paso.k = 0; const t = alza[id].t; if (t > 0) gsap.to(alza[id], { t: 0, duration: 0.15 * d })
+  Object.assign(giro, { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0 }); centra(); desde.copy(punta); gsap.killTweensOf([paso, garra, alza[id]]); paso.k = 0; const t = alza[id].t; if (t > 0) gsap.to(alza[id], { t: 0, duration: 0.15 * d })
   gsap.to(garra, { abre: 1, duration: 0.08 * d })
   gsap.to(paso, { k: 1, duration: 0.24 * d, ease: 'power2.inOut', onComplete: () => {
     if (enGarra !== id) return; agarrada = true; suena.toma(); vibra(8); gsap.killTweensOf(alza[id]); gsap.to(garra, { abre: 0, duration: 0.08 * d }); gsap.to(alza[id], { t: 1, duration: 0.42 * d, delay: 0.05 * d, ease: 'power2.out' })
@@ -96,9 +96,10 @@ export function eligeRanura(r: Ranura) {
 export function pasaRanura(d: number) { const i = ORDEN.indexOf(estado().ranura) + d; if (i < 0 || i >= ORDEN.length) { suena.choca(); empuja(d); return } eligeRanura(ORDEN[i]) }
 export function sobreMuestra(x: number, y: number): Ranura | null { if (!lista) return null; const h = bajoPuntero(x, y, EXPUESTAS, 6); return h ? MUESTRA.get(h.id)!.r : null }
 export function tocaMuestra(x: number, y: number) { const r = sobreMuestra(x, y); if (r) { eligeRanura(r); vibra(8) } }
-/** Arrastrar gira la pieza que cuelga, para verla por los lados; al soltarla vuelve al frente. */
-export function giraMuestra(dx: number, dy: number) { giro.mano = true; giro.mx = Math.max(-3.4, Math.min(3.4, giro.mx + dx * 0.013)); giro.my = Math.max(-1.1, Math.min(1.1, giro.my + dy * 0.011)) }
-export const sueltaMuestra = () => { giro.mano = false; giro.mx = giro.my = 0 }
+/** Arrastrar gira la pieza que cuelga, para verla por todos lados. Queda como se deja hasta pasar a otra. */
+export function giraMuestra(dx: number, dy: number) { giro.mx += dx * 0.011; giro.my = Math.max(-1.4, Math.min(1.4, giro.my + dy * 0.009)) }
+export const tomaMuestra = () => { giro.mano = true; giro.vx = giro.vy = 0 }
+export const sueltaMuestra = (vx: number, vy: number) => { giro.mano = false; giro.vx = vx; giro.vy = vy }
 const empuja = (d = 1) => { if (!reducido) vaiven.v += 2.4 * d }
 
 /* ---------- pintar ---------- */
@@ -136,13 +137,14 @@ export function cuadroElegir(dt: number) {
   // la pieza se mece con el tirón de la grúa y se calma sola
   const vx = dt > 0 ? (punta.x - antes.x) / dt : 0; vaiven.v += -(vx - vaiven.vx) * 0.055; vaiven.vx = vx; antes.copy(punta)
   vaiven.v += (-52 * vaiven.a - 6.8 * vaiven.v) * dt; vaiven.a = Math.max(-0.5, Math.min(0.5, vaiven.a + vaiven.v * dt)); if (reducido) vaiven.a = vaiven.v = 0
-  const k = 1 - Math.exp(-dt * (giro.mano ? 24 : 7)); giro.x += (giro.mx - giro.x) * k; giro.y += (giro.my - giro.y) * k; if (!giro.mano && Math.abs(giro.x) + Math.abs(giro.y) < 0.002) giro.x = giro.y = 0
+  if (!giro.mano && Math.hypot(giro.vx, giro.vy) > 3) { giraMuestra(giro.vx * dt, giro.vy * dt); const g = Math.exp(-dt * 3.6); giro.vx *= g; giro.vy *= g }
+  const k = 1 - Math.exp(-dt * 26); giro.x += (giro.mx - giro.x) * k; giro.y += (giro.my - giro.y) * k
   for (const id of EXPUESTAS) {
     const a = alza[id], m = MUESTRA.get(id)!, v = vivas[id]; if (id !== enGarra && a.t === 0) { if (v.escala !== m.e) { casa(id, v.p, v.q); v.escala = m.e } continue }
     const g = escalaEn(id), b = caja(id), t = a.t; casa(id, P, Q); v.escala = (m.e + (g - m.e) * t) * (1 + a.pop)
     u.copy(CUELGA).addScaledVector(SUBE, -((b.max.y + b.min.y) / 2) * g); v.p.lerpVectors(P, u, t); v.p.y += Math.sin(t * Math.PI) * 1.2
     // de frente, con un cuarto de perfil para que se note el volumen
-    const s = m.cara === 'frente' ? 1 : -1; q1.copy(m.cara === 'frente' ? FRENTE : DORSO).multiply(Q2.setFromEuler(eu.set((0.1 + giro.y) * s + (id === 'tt1' ? -0.75 : 0), 0.2 + giro.x, 0, 'YXZ'))); v.q.slerpQuaternions(Q, q1, t)
+    const s = m.cara === 'frente' ? 1 : -1; q1.copy(m.cara === 'frente' ? FRENTE : DORSO).multiply(Q2.setFromEuler(eu.set((0.1 + (id === enGarra ? giro.y : a.gy)) * s + (id === 'tt1' ? -0.75 : 0), 0.2 + (id === enGarra ? giro.x : a.gx), 0, 'XYZ'))); v.q.slerpQuaternions(Q, q1, t)
     if (id === enGarra && vaiven.a) { borde(id, u); Q2.setFromAxisAngle(HACIA, vaiven.a * t); v.p.sub(u).applyQuaternion(Q2).add(u); v.q.premultiply(Q2) }
   }
   if (enGarra) { borde(enGarra, u); if (agarrada) punta.copy(u); else { punta.lerpVectors(desde, u, paso.k); punta.addScaledVector(SUBE, Math.sin(paso.k * Math.PI) * 2.4) } }

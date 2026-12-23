@@ -19,9 +19,17 @@ let quieta = 0, antes = ''
 export const mano = { az: 0, el: 0, zoom: 1, x: 0, z: 0 }, meta = { az: 0, el: 0, zoom: 1, x: 0, z: 0 }
 let ancla: { x: number; z: number } | null = null
 const tope = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
-const EL = [14, 88] as const
-export function centra(ya = false) { Object.assign(meta, { az: 0, el: 0, zoom: 1, x: 0, z: 0 }); ancla = null; mano.az = ((mano.az + 540) % 360) - 180; if (ya) Object.assign(mano, meta) }
-export function orbita(az: number, el: number) { meta.az += az; meta.el = tope(meta.el + el, EL[0] - camara.el, EL[1] - camara.el) }
+const EL = [12, 88] as const
+/** Mientras se arrastra, la vista va pegada al puntero; al soltarla sigue un poco con el impulso. */
+export const agarre = { v: false }
+const impulso = { az: 0, el: 0 }
+export const impulsa = (az: number, el: number) => { impulso.az = az; impulso.el = el }
+export function centra(ya = false) { impulsa(0, 0); Object.assign(meta, { az: 0, el: 0, zoom: 1, x: 0, z: 0 }); ancla = null; mano.az = ((mano.az + 540) % 360) - 180; if (ya) Object.assign(mano, meta) }
+/** Gira la vista. Arrastrando se puede pasar un poco del límite, con resistencia, y al soltar vuelve. */
+export function orbita(az: number, el: number) {
+  const a = EL[0] - camara.el, b = EL[1] - camara.el, n = meta.el + el; meta.az += az
+  meta.el = agarre.v ? tope(n < a || n > b ? meta.el + el * 0.2 : n, a - 5, b + 1) : tope(n, a, b)
+}
 /** Acerca o aleja; si recibe un punto de la pantalla, ese punto se queda quieto. */
 export function acerca(k: number, x?: number, y?: number, min = 0.7, max = 5) {
   meta.zoom = tope(meta.zoom * k, min, max); ancla = null
@@ -34,7 +42,8 @@ export function corre(dx: number, dy: number) {
   meta.x += u * Math.cos(a) + v * Math.sin(a); meta.z += -u * Math.sin(a) + v * Math.cos(a); ancla = null
 }
 export function avanzaCamara(dt: number) {
-  const k = 1 - Math.exp(-dt * 13)
+  const k = 1 - Math.exp(-dt * (agarre.v ? 34 : 13))
+  if (agarre.v) impulsa(0, 0); else { if (Math.hypot(impulso.az, impulso.el) > 3) { orbita(impulso.az * dt, impulso.el * dt); const g = Math.exp(-dt * 5); impulsa(impulso.az * g, impulso.el * g) } else impulsa(0, 0); orbita(0, 0) }
   meta.x = tope(meta.x, -20 - camara.x, 20 - camara.x); meta.z = tope(meta.z, -15 - camara.z, 15 - camara.z)
   for (const a of ['az', 'el', 'x', 'z'] as const) { const d = meta[a] - mano[a]; mano[a] = Math.abs(d) < 0.004 ? meta[a] : mano[a] + d * k }
   const z0 = mano.zoom, z1 = Math.abs(meta.zoom - z0) < 0.0008 ? meta.zoom : z0 * (meta.zoom / z0) ** k; mano.zoom = z1

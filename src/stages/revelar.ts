@@ -6,7 +6,7 @@ import { cam, camara, encuadra, giroCamara } from '../engine/camara'
 import { medida } from '../engine/medida'
 import { comun } from '../engine/pixelMaterial'
 import { post, visor } from '../engine/pipeline'
-import { ARRIBA, explosion, marcos, mueveMarco, ponEn, vivas } from '../engine/poses'
+import { ARRIBA, explosion, frenaMarco, marcos, mueveMarco, ponEn, vivas } from '../engine/poses'
 import { sprites } from '../engine/sprites'
 import { pintaNombre } from '../models/calcos'
 import { apagada, boton, empieza, enciende, lcd, pantallaCalco, planta, portada, quiere, reposo, salta } from '../models/pantalla'
@@ -35,7 +35,7 @@ function soloUnCartucho() { const c = cartuchoPuesto(estado()) ?? 'cartucho'; fo
 export async function iniciaRevelar(anim: boolean) {
   const t = nuevoTurno(), s = estado(), desde = s.etapa; if (!cartuchoPuesto(s) || !s.cerrada) s.set({ ...COMPLETA(cartuchoPuesto(s)) })
   s.set({ etapa: 'revelar', fin: 'sube', explota: 0, dialogo: null }); base(); s.set({ ocupado: true }); led(true); flecha.id = null; herramienta.visible = false; mundo.adornos = 1; mundo.bandejas = 1
-  regalo.visible = false; comun.uFlor.value = 1; libre.activo = false; libre.vx = libre.vy = 0; libre.zoom = 1; pintaNombre(s.nombre, tonoFrente(s.diseno)[3]); if (lcd.estado !== 'apagada' && !s.nombre) apagada(tonoPantalla(s.diseno))
+  regalo.visible = false; comun.uFlor.value = 1; torno.v = libre.activo = false; libre.vx = libre.vy = 0; libre.zoom = 1; pintaNombre(s.nombre, tonoFrente(s.diseno)[3]); if (lcd.estado !== 'apagada' && !s.nombre) apagada(tonoPantalla(s.diseno))
   const llega = () => PIEZAS.forEach(p => { const v = vivas[p.id]; gsap.killTweensOf(v); ponEn(p.id, 'heroe'); v.visible = true; v.escala = 1; v.giro = p.id === 'bat2' || p.id === 'bat4' ? 1 : 0; soloUnCartucho() })
   if (anim && !reducido) {
     marcos.heroe.p.copy(marcos.frente.p); marcos.heroe.q.copy(marcos.frente.q); marcos.heroe.s = 1; llega(); explosion.v = 0
@@ -81,13 +81,20 @@ async function cierre(t: number) {
 export function aLibre(rapido: boolean) { estado().set({ fin: 'libre', dialogo: null, ocupado: false, partida: null }); vista('isometrica', rapido ? 0.01 : 1.1) }
 export function releeMensaje() { const t = nuevoTurno(); estado().set({ explota: 0, fin: 'mensaje' }); suena.menu(); void (async () => { for (const l of mensaje()) { await di(l, undefined, true); if (!vigente(t)) return } estado().set({ fin: 'libre', dialogo: null }) })() }
 export function vista(v: 'isometrica' | 'frente' | 'atras', d = 0.7) {
-  libre.activo = false; libre.vx = libre.vy = 0; const q = v === 'isometrica' ? ARRIBA.clone() : deFrente(); if (v === 'atras') q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI))
+  torno.v = libre.activo = false; libre.vx = libre.vy = 0; const q = v === 'isometrica' ? ARRIBA.clone() : deFrente(); if (v === 'atras') q.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI))
   mueveMarco('heroe', V(0, marcos.heroe.p.y, 0), q, reducido ? 0 : d, { fin: () => { libre.activo = true } }); gsap.to(libre, { zoom: 1, duration: d })
 }
 /** De frente las capas se tapan entre sí: al empezar a separar, la consola se acuesta. */
 export function inclinaSiHaceFalta() { P.set(0, 0, 1).applyQuaternion(marcos.heroe.q); if (Math.abs(P.dot(cam.getWorldDirection(P2))) > 0.8) vista('isometrica') }
-const EJE_X = new THREE.Vector3(), EJE_Y = new THREE.Vector3(), gq = new THREE.Quaternion()
-export function giraConsola(dx: number, dy: number) { const k = 0.0085; EJE_X.setFromMatrixColumn(cam.matrixWorld, 0); EJE_Y.setFromMatrixColumn(cam.matrixWorld, 1); marcos.heroe.q.premultiply(gq.setFromAxisAngle(EJE_Y, dx * k)).premultiply(gq.setFromAxisAngle(EJE_X, dy * k)).normalize() }
+/* Al arrastrarla, la consola gira como en un torno: a los lados sobre su eje largo, y arriba o abajo hacia
+   quien mira. Lo que traía de ladeada (`c`) se endereza sola, así que nunca queda chueca. */
+const torno = { v: false, a: 0, b: 0, c: 0 }, gq = new THREE.Quaternion(), ge = new THREE.Euler(), vuelta = (r: number) => Math.atan2(Math.sin(r), Math.cos(r))
+export function tomaConsola() {
+  frenaMarco('heroe'); libre.activo = sosteniendo.v = true; libre.vx = libre.vy = 0; if (torno.v) return
+  ge.setFromQuaternion(gq.copy(FRENTE).invert().multiply(marcos.heroe.q), 'XYZ'); const { x: b, y: a, z: c } = ge, otra = Math.abs(vuelta(c + Math.PI)) < Math.abs(c) // cada orientación tiene dos lecturas: va la menos ladeada
+  Object.assign(torno, otra ? { v: true, a: Math.PI - a, b: vuelta(b + Math.PI), c: vuelta(c + Math.PI) } : { v: true, a, b, c })
+}
+export function giraConsola(dx: number, dy: number) { torno.a += dx * 0.0085; torno.b = Math.max(-1.15, Math.min(1.15, torno.b + dy * 0.0075)) }
 
 /* ---------- jugar ---------- */
 const PPCM = 15.625 // la pantalla mide 5,12 cm: a esta escala ocupa 80 pixeles de la escena; al doble, los 160 que tiene
@@ -100,7 +107,7 @@ export function tomaJuego(cerca: boolean) {
   return { pp, cy: h >= 15.6 ? (alto() ? -1.1 : 0) : alLado ? 3.15 : 8.1 - h / 2, completa, alLado, lado: alLado ? corre / W : 0 }
 }
 export async function juega(j: JuegoId) {
-  const t = nuevoTurno(), s = estado(), c = CARTUCHO_DE[j], puesto = cartuchoPuesto(s); suena.elige(); libre.activo = false; libre.vx = libre.vy = 0; s.set({ ocupado: true, explota: 0, dialogo: null, tarjeta: null })
+  const t = nuevoTurno(), s = estado(), c = CARTUCHO_DE[j], puesto = cartuchoPuesto(s); suena.elige(); torno.v = libre.activo = false; libre.vx = libre.vy = 0; s.set({ ocupado: true, explota: 0, dialogo: null, tarjeta: null })
   if (puesto !== c) { await cambiaCartucho(t, puesto, c); if (!vigente(t)) return }
   portada(j); lcd.alTerminar = termino; estado().set({ fin: 'juego', ocupado: false, partida: { juego: j, empezo: false, fin: false, puntos: 0, nuevo: false, cerca: true } }); mueveMarco('heroe', V(0, ALTURA, 0), deFrente(), reducido ? 0 : 0.7); tuerca.mira.set(0, ALTURA, 0)
 }
@@ -130,9 +137,12 @@ export function cuadroRevelar(dt: number) {
     visor.obj = vivas.pantalla.obj; visor.tex = pantallaCalco.t; visor.tonos = lcd.tonos
     const p = s.partida, empezo = lcd.estado !== 'titulo', fin = lcd.estado === 'fin'; if (p && (p.empezo !== empezo || (p.fin && !fin))) s.set({ partida: { ...p, empezo, fin } }); return
   }
-  if (libre.activo && !sosteniendo.v && (Math.abs(libre.vx) > 2 || Math.abs(libre.vy) > 2)) { giraConsola(libre.vx * dt, libre.vy * dt); const g = Math.exp(-dt * 3.2); libre.vx *= g; libre.vy *= g }
+  if (libre.activo && torno.v) {
+    if (!sosteniendo.v && Math.hypot(libre.vx, libre.vy) > 2) { giraConsola(libre.vx * dt, libre.vy * dt); const g = Math.exp(-dt * 3.2); libre.vx *= g; libre.vy *= g }
+    torno.c *= Math.exp(-dt * 7); marcos.heroe.q.copy(FRENTE).multiply(gq.setFromEuler(ge.set(torno.b, torno.a, torno.c, 'XYZ')))
+  }
   if (s.fin === 'libre' && !s.ocupado) {
-    const m = mide(25 + explosion.v * 5, 17.6 + explosion.v * 7.4), y = alturaSegura(); marcos.heroe.p.y += (y - marcos.heroe.p.y) * k; f('x', 0); f('z', 0); f('y', marcos.heroe.p.y + explosion.v * 0.4 - 0.4); f('w', m.w); f('h', m.h); f('abajo', alto() ? 0.38 : m.abajo, 0.0005); f('zoom', libre.zoom); f('lado', 0, 0.0005); tuerca.mira.copy(marcos.heroe.p)
+    const m = mide(25 + explosion.v * 5, 17.6 + explosion.v * 7.4), y = alturaSegura(); marcos.heroe.p.y += (y - marcos.heroe.p.y) * k; if (torno.v) { marcos.heroe.p.x *= 1 - k; marcos.heroe.p.z *= 1 - k } f('x', 0); f('z', 0); f('y', marcos.heroe.p.y + explosion.v * 0.4 - 0.4); f('w', m.w); f('h', m.h); f('abajo', alto() ? 0.38 : m.abajo, 0.0005); f('zoom', libre.zoom); f('lado', 0, 0.0005); tuerca.mira.copy(marcos.heroe.p)
   }
 }
 const FRENTE = giroCamara()

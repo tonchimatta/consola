@@ -32,12 +32,12 @@ export { encuadra }
 
 const ray = new THREE.Raycaster(), inv = new THREE.Matrix4(), caja = new THREE.Box3(), hit = new THREE.Vector3(), r2 = new THREE.Ray()
 export type Toque = { id: PiezaId; p: THREE.Vector3; d: number }
-/** Pieza bajo el puntero, con un margen generoso para piezas chicas. `p` va en coordenadas de la pieza. */
-export function bajoPuntero(x: number, y: number, ids: PiezaId[], margen = 12): Toque | null {
-  rayo(x, y, ray); let mejor: Toque | null = null; const m = margen / pxPorCm()
+/** Pieza bajo el puntero, con un margen generoso. Si es `justo`, las piezas grandes no se agrandan: alrededor queda lugar para mover la vista. `p` va en coordenadas de la pieza. */
+export function bajoPuntero(x: number, y: number, ids: PiezaId[], margen = 12, justo = false): Toque | null {
+  rayo(x, y, ray); let mejor: Toque | null = null; const cm = pxPorCm()
   for (const id of ids) {
     const o = vivas[id].obj; if (!o || !o.visible) continue
-    inv.copy(o.matrixWorld).invert(); r2.copy(ray.ray).applyMatrix4(inv); caja.copy(geometria(id).boundingBox!).expandByScalar(m)
+    inv.copy(o.matrixWorld).invert(); r2.copy(ray.ray).applyMatrix4(inv); caja.copy(geometria(id).boundingBox!); caja.getSize(hit); const e = (hit.x + hit.y + hit.z - Math.min(hit.x, hit.y, hit.z) - Math.max(hit.x, hit.y, hit.z)) * vivas[id].escala * cm / 2; caja.expandByScalar((justo ? Math.max(Math.min(margen, 2), Math.min(margen, margen + 10 - e)) : margen) / cm)
     if (r2.intersectBox(caja, hit)) { const p = hit.clone(), d = hit.applyMatrix4(o.matrixWorld).distanceTo(ray.ray.origin); if (!mejor || d < mejor.d) mejor = { id, p, d } }
   }
   return mejor

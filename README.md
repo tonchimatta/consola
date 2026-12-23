@@ -26,7 +26,7 @@ Cuando tu Game Boy este completa puedes jugar algunos juegos y compartir con tus
 | Mayús | | Select |
 | Esc | | Salir del juego |
 
-Con el mouse: arrastrar el fondo gira la vista, la rueda acerca y el botón derecho la desplaza. En pantallas táctiles, dos dedos.
+Con el mouse: arrastrar gira la vista, la rueda acerca y el botón derecho (o Mayús y arrastrar) la desplaza. Las piezas sueltas se toman arrastrándolas, y un clic en la consola la da vuelta. En pantallas táctiles, dos dedos.
 
 
 ## Desarrollo

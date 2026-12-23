@@ -82,7 +82,7 @@ function Armar() {
 
 function Rotulo() {
   const r = useStore(s => s.rotulo), t = useT(); if (!r) return null
-  const n = r.id === 'destornillador' ? t('destornillador') : PIEZA[r.id].nombre[t.i], l = n.replace(/^(el|la|los|las|un|una|the|an?) /i, '')
+  const n = r.hace ? t(`hace_${r.hace}`) : r.id === 'destornillador' ? t('destornillador') : PIEZA[r.id].nombre[t.i], l = n.replace(/^(el|la|los|las|un|una|the|an?) /i, '')
   return <div className="rotulo" style={{ transform: `translate(${Math.round(Math.min(r.x + 16, innerWidth - 190))}px, ${Math.round(Math.max(8, r.y - 38))}px)` }}>{l.replace(/^./, c => c.toUpperCase())}</div>
 }
 
