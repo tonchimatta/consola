@@ -108,6 +108,8 @@ export const suena = {
   salta: () => nota({ f: 260, d: 0.16, v: 0.12, baja: 620, ciclo: 0.5 }),
   /** El gato baja con el regalo: una caja de música que va cayendo con él. */
   trae: () => { 'E6 B5 G5 B5 D6 A5 F#5 A5 C6 G5 E5 G5 B5 G5 D5 G5 A5 E5 C5 E5 G5 - D5 - G5'.split(' ').forEach((n, i) => { if (n !== '-') nota({ f: hz(n), t: i * 0.15, d: 0.3, v: 0.11, ciclo: 0.125 }) }); ['E3', 'D3', 'C3', 'G2', 'A2', 'D3', 'G2'].forEach((n, i) => nota({ f: hz(n), t: i * 0.6, d: 0.55, v: 0.2, tipo: 'triangle' })) },
+  /** Un latido. */
+  late: () => { nota({ f: 96, d: 0.09, v: 0.3, baja: 58, tipo: 'triangle' }); nota({ f: 84, t: 0.15, d: 0.12, v: 0.24, baja: 48, tipo: 'triangle' }); nota({ f: hz('E6'), d: 0.16, v: 0.05, ciclo: 0.125 }) },
   despega: () => { for (let i = 0; i < 4; i++) ruido(0.03, 0.1, 1.6 + i * 0.4, i * 0.03); nota({ f: 420, d: 0.12, v: 0.1, baja: 900, ciclo: 0.5 }) },
   pega: (i: number) => { ruido(0.05, 0.36, 0.9); nota({ f: 190, d: 0.07, v: 0.2, baja: 100 }); const f = hz(['G5', 'A5', 'B5', 'D6', 'E6'][i % 5]); nota({ f, t: 0.05, d: 0.14, v: 0.16 }); nota({ f: f * 1.5, t: 0.13, d: 0.24, v: 0.12 }) },
   foto: () => { ruido(0.05, 0.3, 2.4); ruido(0.06, 0.24, 1.4, 0.09) },

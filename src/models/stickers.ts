@@ -7,8 +7,8 @@ import { lienzo } from './calcos'
    así un sticker puede cruzar botones, lente y carcasa, y se separa con ellos. */
 
 /** Lado de un pixel de sticker, en cm de la consola. */
-export const CELDA = 0.16
-export const LAMINA = { w: 58, h: 94 }
+export const CELDA = 0.08
+export const LAMINA = { w: 116, h: 188 }
 
 const DIBUJOS: { id: string; pal: Record<string, string>; f: string[] }[] = [
   { id: 'corazon', pal: { k: '#8d2c3e', o: '#f65d88', r: '#fd82a5', l: '#fdc6d0' }, f: [
@@ -27,6 +27,8 @@ const DIBUJOS: { id: string; pal: Record<string, string>; f: string[] }[] = [
     '..kk......kk.........................', '.kwwk....kwwk........................', '.kwwwk...kwwwk.......................', '.kwwwwkkkwwwwwkkkkkkkkkk.............', 'kwwkkkkwwwkkkwwwwwwwwwwwk............', 'kwkwwwwkwkwwwkwwwwwwwwwwwk.......kkk.', 'kwkwkwwkwkwkwkwwwwwwwwwwwk...kkkkwwwk',
     'kwkwwwwkwkwwwkwwwwwwwwwwwkkkkwwwwwwk.', 'kwwkkkkwwwkkkwwwwwwwwwwwwwwwwwwwkkk..', 'kwwwwwwwwwwwwwwwwwwwwwwwwwwwkkkk.....', 'kwwkkkwwwkkkkkkkkkwwwkwwwkkk.........', 'kwk...kwk.........kwk.kwk............', '.k....kwk.........kwk.kwk............', '.......k...........k...k.............'] },
 ]
+/** El dibujo del corazón, para que la pantalla de la consola muestre el mismo. */
+export const CORAZON_DIBUJO = DIBUJOS[0].f
 /** Orden de los stickers: no cambiarlo, los links guardan el número. El primero es el que entrega el gato. */
 export const CORAZON = 0
 export type DefSticker = { id: string; w: number; h: number; c: HTMLCanvasElement; t: THREE.CanvasTexture; lleno: (x: number, y: number) => boolean }

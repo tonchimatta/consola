@@ -13,19 +13,23 @@ export type Opcion = { id: string; nombre: Texto; tono: Tono }
 export const NOMBRE = ''
 export const NOMBRE_MAX = 10
 
-/** Mensaje final. Cada línea es un cuadro de diálogo; la firma va en el último. */
+/** Mensaje final. Cada línea es un cuadro de diálogo; la firma va en el último. Con los nombres de `SORPRESA` no sale. */
 export const MENSAJE: Record<Idioma, string[]> = {
   es: ['Esta consola la armaste tú, tornillo por tornillo. Es toda tuya.'],
   en: ['You built this console yourself, screw by screw. It is all yours.'],
 }
 export const FIRMA = 'game by tonchimatta'
 
-/** Sorpresa: si la persona escribe uno de estos nombres, el gato le trae stickers al final. Da lo mismo si va con mayúsculas. */
+/** Sorpresa: si la persona escribe uno de estos nombres, en vez del mensaje final la pantalla se pone rosada con un corazón
+    y el gato le trae stickers. Da lo mismo si va con mayúsculas. */
 export const SORPRESA = ['natochi', 'natochi200']
 
 /** Lo que va al pie de las tarjetas para compartir. */
 export const AUTORIA = 'made by @tonchimatta'
 export const SITIO = 'tonchimatta.com/consola'
+
+/** Colores de la pantalla mientras muestra el corazón de la sorpresa. */
+export const PANTALLA_SORPRESA: Tono = ['#ffd0e0', '#ff8fb8', '#d8407f', '#64133f']
 
 /** Pixeles del lado corto de la pantalla. Menos pixeles, pixeles más grandes. */
 export const LADO_CORTO = 240

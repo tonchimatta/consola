@@ -17,7 +17,7 @@ import { flecha, herramienta, tuerca } from '../scene/Extras'
 import { SUELO_Y } from '../scene/flora'
 import { mundo } from '../scene/Mundo'
 import { regalo } from '../scene/Regalo'
-import { anota, CARTUCHO_DE, codifica, COMPLETA, esperado, estado, idiomaActual, reducido, type JuegoId } from '../store'
+import { anota, CARTUCHO_DE, codifica, COMPLETA, esperado, estado, idiomaActual, reducido, t as tx, type JuegoId } from '../store'
 import { tonoFrente, tonoPantalla } from '../tonos'
 import type { Tecla } from '../juegos/tipos'
 import { alto, ALTURA, bajoPuntero, base, deFrente, EN_PASTO, led, mide, sacude, V } from './comun'
@@ -66,20 +66,23 @@ export async function confirmaNombre(n: string) {
   for (let i = 1; i <= n.length; i++) { await espera(reducido ? 0.04 : 0.2); if (!vigente(t)) return; pintaNombre(n, tono, i); suena.graba(i); sacude(1, 0); P.set(-3.6 + i * 0.64, -0.4, 1.8).applyQuaternion(marcos.heroe.q).add(marcos.heroe.p); sprites.lanza('brillo', P, 5, { colores: ['#ffffff', '#ffd45c'], fuerza: 5, sube: 4, g: 8, vida: 0.45 }) }
   post.uSacude.value.set(0, 0); await espera(0.4); if (vigente(t)) await cierre(t)
 }
-const mensaje = () => { const m = MENSAJE[idiomaActual()]; return m.map((l, i) => l + (i === m.length - 1 ? `\n${FIRMA}` : '')) }
+const mensaje = () => { if (esperado(estado().nombre)) return [tx('regaloDe')]; const m = MENSAJE[idiomaActual()]; return m.map((l, i) => l + (i === m.length - 1 ? `\n${FIRMA}` : '')) }
 async function cierre(t: number) {
-  const s = estado(); s.set({ fin: 'graba', dialogo: null, ocupado: true }); plantate(0.8); await espera(0.7); if (!vigente(t)) return
+  const s = estado(), amor = esperado(s.nombre); s.set({ fin: 'graba', dialogo: null, ocupado: true }); plantate(0.8); await espera(0.7); if (!vigente(t)) return
   // acercamiento: un pixel de la pantalla de la consola calza con uno de la escena
   P.set(-0.05, 3.15, 1.6).applyQuaternion(deFrente())
   encuadra({ x: P.x, y: ALTURA + P.y, z: P.z, abajo: 0, w: medida.w / 15.625, h: 1, zoom: 1 }, reducido ? 0 : 0.9); mueveMarco('heroe', V(0, ALTURA, 0), deFrente(), reducido ? 0 : 0.9); await espera(reducido ? 0.1 : 0.95); if (!vigente(t)) return
   enciende(s.nombre, tonoPantalla(s.diseno)); await espera(1); if (!vigente(t)) return
-  const d = suena.melodia(); setTimeout(() => { if (vigente(t)) plantate(1.4) }, 1000 * (0.9 + s.nombre.length * 0.16 + 1.1))
+  const d = suena.melodia(); setTimeout(() => { if (vigente(t)) plantate(1.4) }, 1000 * (0.9 + s.nombre.length * 0.16 + (amor ? 2.6 : 1.1)))
   sprites.lanza('confeti', V(0, 12, 0), 70, { colores: ['#ff4d74', '#ffd45c', '#8fe3f2', '#ffffff', '#a4e05a', '#b684f2'], fuerza: 14, sube: 10, radio: 8, vida: 2.6, g: 12, piso: SUELO_Y + 0.1 })
   for (let i = 0; i < 6; i++) setTimeout(() => vigente(t) && sprites.lanza('nota', V((Math.random() - 0.5) * 8, 8, (Math.random() - 0.5) * 8), 2, { colores: ['#ffffff', '#fff0a0'], fuerza: 3, sube: 8, g: 2, vida: 1.3 }), i * 700)
+  if (amor) { // un corazón en la pantalla, y en vez del mensaje llega el gato con el regalo
+    await espera(5.2 + s.nombre.length * 0.16); if (vigente(t)) await sorpresa(t); return
+  }
   await espera(Math.max(3.4 + s.nombre.length * 0.16, Math.min(d, 5.6))); if (!vigente(t)) return; s.set({ fin: 'mensaje', ocupado: false })
   for (const l of mensaje()) { await di(l, undefined, true); if (!vigente(t)) return }
   sprites.lanza('corazon', V(0, 8, 0), 26, { colores: ['#ff4d74', '#ff7ab8', '#ffffff'], fuerza: 9, sube: 9, radio: 5, g: 3, vida: 1.8 })
-  if (esperado(s.nombre)) await sorpresa(t); else aLibre(false)
+  aLibre(false)
 }
 export function aLibre(rapido: boolean) { estado().set({ fin: 'libre', dialogo: null, ocupado: false, partida: null }); vista('isometrica', rapido ? 0.01 : 1.1) }
 export function releeMensaje() { const t = nuevoTurno(); estado().set({ explota: 0, fin: 'mensaje' }); suena.menu(); void (async () => { for (const l of mensaje()) { await di(l, undefined, true); if (!vigente(t)) return } estado().set({ fin: 'libre', dialogo: null }) })() }

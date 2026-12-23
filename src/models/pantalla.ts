@@ -1,12 +1,13 @@
-import type { Tono } from '../config'
+import { PANTALLA_SORPRESA, type Tono } from '../config'
 import { suena } from '../audio'
 import { creaCablebra, culebra, manzanaSuelta } from '../juegos/cablebra'
 import { ALTO, ANCHO, BOTON, caja, centrado, mosaico } from '../juegos/dibujo'
 import { creaGatobra, piezaSuelta, type Tipo } from '../juegos/gatobra'
 import { NIVELES, type Partida, type Tecla } from '../juegos/tipos'
-import { estado, idiomaActual, type JuegoId } from '../store'
+import { esperado, estado, idiomaActual, type JuegoId } from '../store'
 import { GATO, letras, lienzo, mini, puntosMini, sprite } from './calcos'
 import { CIERRA, RETRATO } from './rostro'
+import { CORAZON_DIBUJO } from './stickers'
 
 /* Pantalla de la consola: 160 x 144 pixeles y cuatro tonos. Al encenderse escribe el nombre;
    después queda un juguete (el gato camina, salta y planta flores) o corre un cartucho.
@@ -22,9 +23,10 @@ export const lcd = {
   estado: 'apagada' as 'apagada' | 'inicio' | 'libre' | 'titulo' | 'juego' | 'pausa' | 'fin' | 'basura' | 'vacia' | 'foto',
   t: 0, tonos: ['#9bbc0f', '#7a9e14', '#30622f', '#0f380f'] as unknown as Tono, nombre: '',
   px: 34, y: 0, vy: 0, dir: 1, izq: false, der: false, noche: false, flores: [] as { x: number; t: number }[], corazones: [] as { x: number; y: number; t: number }[], anda: 0,
+  /** Mostrando el corazón de la sorpresa. */ amor: false,
   juego: 'gatobra' as JuegoId, partida: null as Partida | null, nivel: { gatobra: NIVELES.gatobra[0], cablebra: NIVELES.cablebra[0] } as Record<JuegoId, number>, toca: 0, reloj: 0, alTerminar: null as ((j: JuegoId, puntos: number) => void) | null,
 }
-let acum = 0, caidas = 0
+let acum = 0, caidas = 0, latidos = 0
 const listo = () => { pantallaCalco.t.needsUpdate = true }
 const llena = (c: string) => { pixel(2); x.fillStyle = c; x.fillRect(0, 0, 80, 72) }
 
@@ -35,7 +37,7 @@ function letra2(c: string, px: number, py: number, color: string, ancho: number)
   if (!g) { g = document.createElement('canvas'); g.width = 8; g.height = 10; letras(g.getContext('2d')!, c, 0, 2, color); glifos.set(k, g) }
   x.drawImage(g, px, py - 4, 8 * ancho, 20)
 }
-export function enciende(nombre: string, tonos: Tono) { Object.assign(lcd, { estado: 'inicio', t: 0, nombre: nombre.toUpperCase(), tonos, flores: [], corazones: [], px: -14, y: 0, vy: 0, dir: 1, noche: false, partida: null }); caidas = 0 }
+export function enciende(nombre: string, tonos: Tono) { Object.assign(lcd, { estado: 'inicio', t: 0, nombre: nombre.toUpperCase(), tonos, flores: [], corazones: [], px: -14, y: 0, vy: 0, dir: 1, noche: false, partida: null, amor: esperado(nombre) }); caidas = latidos = 0 }
 export function apagada(t: Tono) { lcd.estado = 'apagada'; lcd.partida = null; lcd.tonos = t; llena(t[0]); listo() }
 /** Cartucho con polvo: bloques sin sentido. */
 export function basura(t: Tono) { lcd.estado = 'basura'; lcd.tonos = t; pixel(2); for (let j = 0; j < 18; j++) for (let i = 0; i < 20; i++) { const k = Math.floor(Math.random() * 7); x.fillStyle = t[Math.min(3, k)]; x.fillRect(i * 4, j * 4, 4, 4); if (k > 3) { x.fillStyle = t[k - 4]; x.fillRect(i * 4 + (k % 2), j * 4, 2, 4 - (k % 3)) } } listo() }
@@ -47,7 +49,7 @@ export function planta() { if (lcd.estado !== 'libre') return; const p = Math.ma
 export function quiere() { if (lcd.estado === 'libre') lcd.corazones.push({ x: lcd.px + 3, y: 40 - lcd.y, t: 0 }) }
 
 /* ---- cartuchos ---- */
-export function portada(j: JuegoId) { suena.calla(); Object.assign(lcd, { estado: 'titulo', juego: j, t: 9, reloj: 0, partida: null }) }
+export function portada(j: JuegoId) { suena.calla(); Object.assign(lcd, { estado: 'titulo', juego: j, t: 9, reloj: 0, partida: null, amor: false }) }
 export function empieza() { lcd.partida = JUEGOS[lcd.juego](suena.juego, lcd.nivel[lcd.juego]); lcd.estado = 'juego'; lcd.t = 0; suena.musica(lcd.juego) }
 export function pausa(si = lcd.estado === 'juego') { if (si && lcd.estado === 'juego') { lcd.estado = 'pausa'; suena.calla(); suena.menu() } else if (!si && lcd.estado === 'pausa') { lcd.estado = 'juego'; suena.menu(); suena.musica(lcd.juego) } }
 export const reposo = () => { suena.calla(); lcd.partida = null; lcd.estado = 'libre'; lcd.px = 34 }
@@ -116,6 +118,34 @@ function paisaje(t: number, C: Tono) {
   for (let i = 0; i < 26; i++) x.fillRect((i * 31) % 80, 61 + ((i * 7) % 10), 2, 1)
   return letra
 }
+/* El corazón de la sorpresa: cae la última letra, aparece un corazón que late y desde él la pantalla
+   entera se pone rosada. Al rato el rosado vuelve al corazón, que se deshace en corazones chicos. */
+const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), ROSA = PANTALLA_SORPRESA.map(rgb), CX = 40, CY = 32
+/** Pasa a rosado lo que cae dentro de un corazón de radio `r`, en pixeles del doble. */
+function tine(r: number, C: Tono) {
+  const im = x.getImageData(0, 0, ANCHO, ALTO), d = im.data, de = C.map(rgb)
+  for (let j = 0; j < 72; j++) for (let i = 0; i < 80; i++) {
+    const u = (i + 0.5 - CX) / r, v = (CY - j) / r + 0.2, q = u * u + v * v - 1; if (q * q * q - u * u * v * v * v > 0) continue
+    for (const o of [0, 4, ANCHO * 4, ANCHO * 4 + 4]) {
+      const p = (j * 2 * ANCHO + i * 2) * 4 + o; let k = 0, m = 1e9
+      de.forEach((c, n) => { const e = Math.abs(c[0] - d[p]) + Math.abs(c[1] - d[p + 1]) + Math.abs(c[2] - d[p + 2]); if (e < m) { m = e; k = n } }); d[p] = ROSA[k][0]; d[p + 1] = ROSA[k][1]; d[p + 2] = ROSA[k][2]
+    }
+  }
+  x.putImageData(im, 0, 0)
+}
+function enamora(a: number, C: Tono) {
+  if (a < 0) return
+  const [claro, , , borde] = PANTALLA_SORPRESA, r = a < 0.3 ? 0 : a < 1.1 ? ((a - 0.3) / 0.8) ** 2 * 100 : a < 4 ? 100 : (1 - Math.min(1, (a - 4) / 0.5)) ** 2 * 100
+  if (r > 1) tine(r, C)
+  if (a > 4.6) { lcd.amor = false; for (let i = 0; i < 7; i++) lcd.corazones.push({ x: CX - 2 + Math.cos(i * 0.9) * 9, y: CY + Math.sin(i * 0.9) * 7, t: (i % 3) * 0.12 }); return }
+  const f = CORAZON_DIBUJO, W = f[0].length, px = CX - (W - 1) / 2, py = CY - 7, nuevo = a < 0.17
+  if (nuevo) { sprite(x, ['.kk.kk.', 'krrkrrk', 'krrrrrk', '.krrrk.', '..krk..', '...k...'], CX - 3, CY - 3, { k: borde, r: '#ff4d86' }); return }
+  const late = (a - 0.17) % 0.85, k = late < 0.1 ? 2 : late < 0.2 ? 1 : 0; if (Math.floor((a - 0.17) / 0.85) >= latidos && a < 3.9) { latidos++; suena.late() }
+  // en cada latido crece un pixel por lado
+  const todo = (c: string) => ({ k: c, o: c, r: c, l: c }), corre = (n: number, c: string) => { for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (Math.abs(i) + Math.abs(j) <= n) sprite(x, f, px + i, py + j, todo(c)) }
+  corre(k + 1, claro); if (k) { corre(k, borde); corre(k - 1, '#ff4d86') }
+  sprite(x, f, px, py, { k: k ? '#ff4d86' : borde, o: '#ec2f70', r: '#ff4d86', l: claro })
+}
 export function avanzaPantalla(dt: number, C: Tono) {
   const e = lcd.estado; lcd.tonos = C
   if (e === 'apagada' || e === 'basura' || e === 'vacia' || e === 'foto') return
@@ -148,5 +178,6 @@ export function avanzaPantalla(dt: number, C: Tono) {
   }
   sprite(x, lcd.y > 0 ? GATO.s : Math.floor(lcd.anda / 2) % 2 ? GATO.b : GATO.a, lcd.px, 47 - lcd.y, { k: lcd.noche ? C[0] : C[3], l: lcd.noche ? C[3] : C[0], m: C[lcd.noche ? 2 : 1] }, lcd.dir < 0)
   lcd.corazones = lcd.corazones.filter(c => c.t < 1.4); lcd.corazones.forEach(c => { c.t += paso; c.y -= 1.5; sprite(x, ['k.k', 'kkk', '.k.'], c.x + (Math.floor(c.t * 6) % 2), c.y, { k: letra }) })
+  if (lcd.amor) enamora(t - 1.6 - s.length * 0.16, C)
   listo()
 }

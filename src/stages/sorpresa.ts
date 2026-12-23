@@ -18,8 +18,8 @@ import { calla, di, dice, espera, nuevoTurno, vigente } from './dialogo'
 import { aLibre } from './revelar'
 
 /* LA SORPRESA: el gato baja colgando de su hoja con un sticker de corazón; después saca los demás.
-   La consola queda de frente a una escala en que cada pixel de sticker mide dos de la escena. */
-const ESCALA = 2 / CELDA // pixeles de la escena por cm
+   La consola queda de frente a una escala en que cada pixel de sticker es uno de la escena. */
+const ESCALA = 1 / CELDA // pixeles de la escena por cm
 /** Los stickers sueltos flotan así de cerca de la cámara, en cm: delante de todas las plantas. */
 const DELANTE = 40
 const ROSAS = ['#ff4d74', '#ff7ab8', '#ffc2d0', '#ffffff'], TODOS = STICKERS.map((_, i) => i)
@@ -28,14 +28,14 @@ const MIRA = giroCamara(), DER = V(1, 0, 0).applyQuaternion(MIRA), ARR = V(0, 1,
 /* ---------- la toma ---------- */
 /** Dónde va cada cosa, en pixeles de la escena medidos desde el centro de la consola. */
 function toma() {
-  const { w: W, h: H } = medida, lados = STICKERS.map(s => [s.w * 2, s.h * 2]), casas: [number, number][] = []
+  const { w: W, h: H } = medida, casas: [number, number][] = []
   if (alto()) { // parado: los stickers bajo la consola y el gato abajo a la izquierda
-    const B = 84, sobra = Math.max(0, H - B - 26 - 185 - 175), cy = H / 2 - 26 - 92.5 - sobra * 0.35, fila = [1, 2, 3, CORAZON], g = (W - fila.reduce((a, i) => a + lados[i][0], 0)) / 5
-    let x = -W / 2 + g; for (const i of fila) { casas[i] = [x + lados[i][0] / 2, -92.5 - 12 - 26]; x += lados[i][0] + g }
-    casas[4] = [W / 2 - 14 - lados[4][0] / 2, -92.5 - 12 - 52 - 12 - 16]; return { cy, casas, gato: [-W / 2 + 48, -H / 2 + B + 6 - cy] as const }
+    const B = 84, sobra = Math.max(0, H - B - 26 - 185 - 130), cy = H / 2 - 26 - 92.5 - sobra * 0.35, fila = [1, 2, CORAZON, 3, 4], g = (W - fila.reduce((a, i) => a + STICKERS[i].w, 0)) / 6
+    let x = -W / 2 + g; for (const i of fila) { casas[i] = [x + STICKERS[i].w / 2, -92.5 - 26]; x += STICKERS[i].w + g }
+    return { cy, casas, gato: [-W / 2 + 48, -H / 2 + B + 6 - cy] as const }
   }
-  const B = 54, cy = Math.min(B / 2, H / 2 - 95.5), R = W / 2 - 6 - 62, cx = 62 + R / 2, my = (B - 30) / 2 - cy, angosto = R < 104
-  casas[1] = [cx - 19, my + 43]; casas[3] = [cx + 30, my + 43]; casas[2] = [angosto ? cx : cx - 23, my - 10]; casas[CORAZON] = angosto ? [-cx, my + 62] : [cx + 33, my - 10]; casas[4] = [cx, my - 54]
+  const B = 54, cy = Math.min(B / 2, H / 2 - 95.5), R = W / 2 - 6 - 62, cx = 62 + R / 2, my = (B - 30) / 2 - cy
+  casas[1] = [cx - 17, my + 30]; casas[3] = [cx + 18, my + 30]; casas[2] = [cx - 17, my]; casas[CORAZON] = [cx + 18, my]; casas[4] = [cx, my - 28]
   return { cy, casas, gato: [-cx, -H / 2 + B + 6 - cy] as const }
 }
 const CENTRO = V(0, ALTURA, 0)
@@ -58,7 +58,7 @@ function cambia(i: number, modo: Modo, dur = 0.5, o: { arco?: number; delay?: nu
   gsap.to(e, { t: 1, duration: dur, delay: o.delay ?? 0, ease: o.ease ?? 'power2.inOut', onComplete: o.fin })
 }
 /** Colgado bajo las patas mientras vuela; a su lado cuando ya está en el pasto. */
-function enElGato(r: THREE.Vector3) { r.set(tuerca.x, SUELO_Y + tuerca.y + tuerca.salto, tuerca.z); return enTierra ? r.addScaledVector(DER, 3.2).addScaledVector(ARR, 3).addScaledVector(CERCA, 2) : r.addScaledVector(DER, tuerca.mece * 5).addScaledVector(ARR, -1.6).addScaledVector(CERCA, 2) }
+function enElGato(r: THREE.Vector3) { r.set(tuerca.x, SUELO_Y + tuerca.y + tuerca.salto, tuerca.z); return enTierra ? r.addScaledVector(DER, 3.2).addScaledVector(ARR, 3).addScaledVector(CERCA, 2) : r.addScaledVector(DER, tuerca.mece * 5).addScaledVector(ARR, -0.95).addScaledVector(CERCA, 2) }
 const inv = new THREE.Quaternion(), ray = new THREE.Raycaster(), n = new THREE.Vector3(), o = new THREE.Vector3(), d = new THREE.Vector3(), destino = new THREE.Vector3()
 /** Punto de la pantalla sobre la cara visible de la consola, en cm y como la ve quien mira. */
 function enCara(x: number, y: number) {
@@ -70,8 +70,8 @@ function calza(i: number, x: number, y: number): Pegado | null {
   if (Math.abs(x) > 5.2 || Math.abs(y) > 8.1) return null
   const { w, h } = STICKERS[i], c = LAMINA.w / 2, r = LAMINA.h / 2, tope = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
   let a = tope(Math.round(x / CELDA + c - w / 2), 1, LAMINA.w - 1 - w), b = tope(Math.round(r - y / CELDA - h / 2), 1, LAMINA.h - 1 - h)
-  const ex = cara > 0 ? a + w - c : c - a, ey = b + h - r, l = Math.hypot(ex - 15, ey - 33) // la esquina redonda de la carcasa
-  if (ex > 15 && ey > 33 && l > 15.5) { const k = (l - 15.5) / l; a -= cara * Math.ceil((ex - 15) * k); b -= Math.ceil((ey - 33) * k) }
+  const ex = cara > 0 ? a + w - c : c - a, ey = b + h - r, l = Math.hypot(ex - 30, ey - 66) // la esquina redonda de la carcasa
+  if (ex > 30 && ey > 66 && l > 31) { const k = (l - 31) / l; a -= cara * Math.ceil((ex - 30) * k); b -= Math.ceil((ey - 66) * k) }
   const cart = cartuchoPuesto(estado()) as Pegado['c']; return { s: i, cara, x: a, y: b, ...(cara < 0 ? { c: cart ?? 'cartucho' } : {}) }
 }
 function sobreConsola_(p: Pegado, alza: number, r: THREE.Vector3) {
@@ -79,7 +79,7 @@ function sobreConsola_(p: Pegado, alza: number, r: THREE.Vector3) {
 }
 function pegadoBajo(x: number, y: number): Pegado | null {
   const p = enCara(x, y), a = Math.floor(p.x / CELDA + LAMINA.w / 2), b = Math.floor(LAMINA.h / 2 - p.y / CELDA), l = estado().pegados
-  for (let k = l.length - 1; k >= 0; k--) { const e = l[k]; if (e.cara !== cara) continue; const s = STICKERS[e.s]; for (const [u, v] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (s.lleno(a - e.x + u, b - e.y + v)) return e }
+  for (let k = l.length - 1; k >= 0; k--) { const e = l[k]; if (e.cara !== cara) continue; const s = STICKERS[e.s]; for (const [u, v] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) if (s.lleno(a - e.x + u, b - e.y + v)) return e }
   return null
 }
 const enPantalla = (p: THREE.Vector3) => { const c = marcos.heroe.p; return { x: n.copy(p).sub(c).dot(DER), y: n.dot(ARR) } }
