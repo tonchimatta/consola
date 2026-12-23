@@ -119,6 +119,25 @@ export function Flecha() {
   return <mesh ref={r} geometry={g} material={m} frustumCulled={false} />
 }
 
+/* ---- La grúa que levanta las piezas para pintarlas ---- */
+export const garra = { visible: false, p: new THREE.Vector3(), q: new THREE.Quaternion(), /** 0 cerrada, 1 abierta. */ abre: 1 }
+export function Garra() {
+  const r = useRef<THREE.Group>(null), izq = useRef<THREE.Mesh>(null), der = useRef<THREE.Mesh>(null)
+  const [cuerpo, dedo, mat] = useMemo(() => {
+    // 0 amarillo de obra, 1 negro, 2 acero, 3 cable. El origen es la punta de la pinza.
+    const t: Trozo[] = [{ g: caja(-0.09, 3, -0.09, 0.09, 60, 0.09), pal: 3, sub: 0 }, { g: caja(-1.15, 1.5, -0.5, 1.15, 2.5, 0.5), pal: 0, sub: 1 }, { g: cil(0, 2.85, 0.62, -0.3, 0.3, 0.62, 14), pal: 2, sub: 4 }, { g: cil(0, 2.85, 0.24, 0.3, 0.42, 0.24, 8), pal: 1, sub: 5 }]
+    for (const x of [-0.75, 0, 0.75]) t.push({ g: ext(poli([[x - 0.34, 1.52], [x, 1.52], [x + 0.34, 2.48], [x, 2.48]]), 0.5, 0.56), pal: 1, sub: 2 })
+    const d = une([{ g: ext(poli([[-0.24, 0.16], [0.3, 0.2], [0.72, -0.5], [0.56, -1.3], [-0.34, -1.95], [-0.5, -1.62], [0.16, -1.1], [0.24, -0.6], [-0.1, -0.16]]), -0.3, 0.3), pal: 2, sub: 3 }, { g: cil(0.04, 0.02, 0.2, 0.3, 0.42, 0.2, 8), pal: 1, sub: 5 }])
+    return [une(t), d, pixelMaterial({ tonos: [['#ffd84a', '#e9a92c', '#a5661f', '#a5661f'], ['#2b3340', '#2b3340', '#1a202b', '#1a202b'], ['#eef4f2', '#a3b7bd', '#5c6f80', '#46566a'], ['#1f3a2a', '#1f3a2a', '#12380f', '#12380f']], parte: 143, grupo: G.consola, lado: THREE.DoubleSide })]
+  }, [])
+  useEffect(() => {
+    r.current!.traverse(o => { if ((o as THREE.Mesh).isMesh) o.layers.enable(CAPA.sombra) })
+    const f = () => { const o = r.current!; o.visible = garra.visible; o.position.copy(garra.p); o.quaternion.copy(garra.q); const a = 0.1 + garra.abre * 0.55; der.current!.rotation.z = a; izq.current!.rotation.z = -a }
+    motor.antes.push(f); return () => { motor.antes = motor.antes.filter(k => k !== f) }
+  }, [])
+  return <group ref={r} visible={false}><mesh geometry={cuerpo} material={mat} frustumCulled={false} /><mesh ref={der} position={[0.8, 1.55, 0]} geometry={dedo} material={mat} frustumCulled={false} /><mesh ref={izq} position={[-0.8, 1.55, 0]} scale={[-1, 1, 1]} geometry={dedo} material={mat} frustumCulled={false} /></group>
+}
+
 /* ---- Tuerca, el gatito a cargo de la obra ---- */
 export const EN_MESA = { x: -17.3, y: 3.5, z: 3.6, visible: true }
 export const tuerca = { ...EN_MESA, salto: 0, habla: false, /** Punto que mira, en el mundo. */ mira: new THREE.Vector3(0, 0, 0), curioso: false }

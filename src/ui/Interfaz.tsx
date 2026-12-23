@@ -4,7 +4,7 @@ import { NOMBRE_MAX } from '../config'
 import { centra } from '../engine/camara'
 import { mueveVista } from '../entrada'
 import { NOMBRE_JUEGO } from '../models/pantalla'
-import { PIEZA, RANURA, TOTAL } from '../parts'
+import { ORDEN, PIEZA, RANURA, TOTAL, type Ranura } from '../parts'
 import { avance, cartuchoPuesto } from '../reglas'
 import { calla } from '../stages/dialogo'
 import * as arma from '../stages/armar'
@@ -13,7 +13,7 @@ import { eligeIdioma, iniciaRegalo, repiteRegalo } from '../stages/regalo'
 import * as rev from '../stages/revelar'
 import { CARTUCHO_DE, limpia, olvida, TACTIL, useStore, useT, type JuegoId } from '../store'
 import { base as sinMarca, esTranslucido } from '../tonos'
-import { Boton, Cuadro } from './Cuadro'
+import { Boton, Cuadro, Retrato } from './Cuadro'
 import { Icono, type NombreIcono } from './Icono'
 import { Tarjeta } from './Tarjeta'
 
@@ -41,21 +41,36 @@ function Vista({ solo }: { solo?: boolean }) {
   </section>
 }
 
+/** Pregunta por una pieza a la vez: la que la grúa tiene colgada. */
 function Elegir() {
-  const t = useT(), { ranura, diseno, retoque } = useStore(), def = RANURA[ranura], val = diseno[ranura], id = sinMarca(val), tr = esTranslucido(val), o = def.opciones.find(k => k.id === id)
-  return (
+  const t = useT(), { ranura, diseno, retoque, previo } = useStore(), def = RANURA[ranura], val = diseno[ranura], id = sinMarca(val), tr = esTranslucido(val), o = def.opciones.find(k => k.id === id)
+  const i = ORDEN.indexOf(ranura), ultima = i === ORDEN.length - 1, [habla, setHabla] = useState(true), acaba = t(retoque ? 'guardar' : 'aArmar')
+  useEffect(() => { setHabla(true); const k = setTimeout(() => setHabla(false), 700); return () => clearTimeout(k) }, [ranura])
+  const color = (r: Ranura) => RANURA[r].opciones.find(k => k.id === sinMarca(diseno[r]))!
+  // tras un clic el foco vuelve a la página, para que las flechas y Enter sigan pasando piezas
+  const suelta = (e: React.MouseEvent) => { if (e.detail) (document.activeElement as HTMLElement | null)?.blur() }
+  return <div className="colores" onClick={suelta}>
+    <button type="button" className="icon pasa izq" disabled={i === 0} aria-label={t('anterior')} title={t('anterior')} onClick={() => elige.pasaRanura(-1)}><Icono n="flecha" espejo /></button>
+    <button type="button" className="icon pasa der" disabled={ultima} aria-label={t('siguiente')} title={t('siguiente')} onClick={() => elige.pasaRanura(1)}><Icono n="flecha" /></button>
     <section className="panel elegir">
-      <div className="cual">
-        <div className="selector"><button type="button" aria-label={t('anterior')} title={t('anterior')} onClick={() => elige.pasaRanura(-1)}><Icono n="flecha" espejo /></button><h1>{def.nombre[t.i]}</h1><button type="button" aria-label={t('siguiente')} title={t('siguiente')} onClick={() => elige.pasaRanura(1)}><Icono n="flecha" /></button></div>
-        {def.plastico && <div className="fila chicas" role="group" aria-label={t('acabado')}><Boton tono="suave" activo={!tr} aria-pressed={!tr} onClick={() => elige.eligeAcabado(false)}>{t('solido')}</Boton><Boton tono="suave" activo={tr} aria-pressed={tr} onClick={() => elige.eligeAcabado(true)}>{t('translucido')}</Boton></div>}
-      </div>
+      <div className="tira" role="group" aria-label={t('todasPiezas')}>{ORDEN.map(r => { const c = color(r), n = `${RANURA[r].nombre[t.i]}: ${c.nombre[t.i].toLowerCase()}`; return <button type="button" key={r} className={`${r === ranura ? 'activo' : ''} ${esTranslucido(diseno[r]) ? 'tramado' : ''}`} aria-current={r === ranura ? 'step' : undefined} aria-label={n} title={n} style={{ '--a': c.tono[0], '--b': c.tono[1] } as React.CSSProperties} onClick={() => elige.eligeRanura(r)}><i /></button> })}</div>
+      <Retrato habla={habla} />
+      <div className="pide" aria-live="polite"><p className="ayuda">{t('cuantas', { a: i + 1, b: ORDEN.length })}</p><h1>{t('pregunta', { p: def.frase[t.i] })}</h1><p className="nota">{def.nota[t.i]}</p></div>
       <div className="paleta">
         <div className={`muestras ${tr ? 'tramado' : ''}`} role="group" aria-label={t('color')}>{def.opciones.map(k => <button type="button" key={k.id} className={k.id === id ? 'activo' : ''} aria-pressed={k.id === id} aria-label={k.nombre[t.i]} title={k.nombre[t.i]} style={{ '--a': k.tono[0], '--b': k.tono[1], '--c': k.tono[2] } as React.CSSProperties} onClick={() => elige.eligeColor(k.id)}><i /></button>)}</div>
-        <div className="fila entre"><output>{o?.nombre[t.i]}{tr ? `, ${t('translucido').toLowerCase()}` : ''}</output>{def.grupo && <Boton tono="suave" onClick={() => elige.usaEnGrupo()}>{def.grupo.nombre[t.i]}</Boton>}</div>
+        <div className="fila entre">
+          <output>{o?.nombre[t.i]}</output>
+          {def.plastico && <button type="button" role="switch" className="llave" aria-checked={tr} onClick={() => elige.eligeAcabado(!tr)}><i>{tr && <Icono n="lista" />}</i>{t('translucido')}</button>}
+          {previo ? <Boton tono="suave" onClick={() => elige.deshace()}>{t('deshacer')}</Boton> : def.grupo && <Boton tono="suave" onClick={() => elige.usaEnGrupo()}>{def.grupo.nombre[t.i]}</Boton>}
+        </div>
       </div>
-      <div className="acciones"><Boton onClick={() => elige.sorprende()}>{t('sorprende')}</Boton><Boton activo onClick={() => elige.terminaElegir()}>{t(retoque ? 'guardar' : 'aArmar')}</Boton></div>
+      <div className="acciones">
+        {!ultima && <Boton activo onClick={() => elige.pasaRanura(1)}>{t('otraPieza')}</Boton>}
+        <Boton onClick={() => elige.sorprende()}>{t('sorprende')}</Boton>
+        <Boton activo={ultima} onClick={() => elige.terminaElegir()}>{acaba}</Boton>
+      </div>
     </section>
-  )
+  </div>
 }
 
 function Armar() {
@@ -137,11 +152,11 @@ export function Interfaz() {
   return (
     <main className={`ui e-${etapa} f-${fin}`}>
       <Esquina />
-      {etapa === 'armar' && <Rotulo />}
+      {(etapa === 'armar' || etapa === 'elegir') && <Rotulo />}
       <div className="abajo">
         {etapa === 'idioma' && <Idioma />}
         {etapa === 'regalo' && <Regalo />}
-        {etapa === 'elegir' && <><Vista /><Elegir /></>}
+        {etapa === 'elegir' && <Elegir />}
         {etapa === 'armar' && <><Armar /><Vista /></>}
         {etapa === 'revelar' && (fin === 'nombre' ? <Nombre /> : fin === 'libre' ? <><Vista solo /><Libre /></> : fin === 'juego' ? <Juego /> : <Cuadro />)}
       </div>

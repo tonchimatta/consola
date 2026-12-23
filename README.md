@@ -9,7 +9,7 @@ Un regalo que se abre en el navegador: un paquete envuelto, un taller en medio d
 ## Cómo funciona
 
 1. **Regalo.** Cada clic rompe un poco del papel. La barra sube con el ritmo y baja si paras.
-2. **Colores.** Las piezas sueltas sobre la mesa. Cada botón se elige por separado y todo el plástico puede ser sólido o translúcido.
+2. **Colores.** Una grúa levanta las piezas de a una y pregunta de qué color va cada una. Con las flechas se pasa de pieza en pieza; arriba y abajo recorren los colores. Todo el plástico puede ser sólido o translúcido.
 3. **Armado.** Un puzzle sin orden obligatorio: las 30 piezas están a mano desde el principio. Lo que físicamente no cabe, no entra; lo que se olvida, se nota al encender. Los tornillos se aprietan con el destornillador, girando el mouse en círculos, y las pilas tienen polos.
 4. **Consola.** Se graba el nombre y queda lista para jugar dos cartuchos: Gatobra (bloques que caen) y Cablebra (un cable que crece).
 

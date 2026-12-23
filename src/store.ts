@@ -28,6 +28,8 @@ type Estado = Armado & {
   nombre: string
   barra: number
   ranura: Ranura
+  /** Colores de antes de un cambio en varias piezas, para poder deshacerlo. */
+  previo: Diseno | null
   silencio: boolean
   /** Abierta desde un link compartido: muestra la consola sin el mensaje. */
   visita: boolean
@@ -74,7 +76,7 @@ export const useStore = create<Estado>((set, get) => ({
   etapa: !idioma ? 'idioma' : visita ? 'revelar' : guardado.etapa ?? 'regalo',
   diseno: deUrl ?? { ...DISENO_INICIAL, ...(guardado.diseno ?? {}) },
   nombre: nombre0,
-  barra: 0, ranura: 'frente', silencio: guardado.silencio ?? false, visita, ocupado: false, dialogo: null, fin: 'sube', explota: 0,
+  barra: 0, ranura: RANURAS.some(r => r.id === guardado.ranura) ? guardado.ranura! : 'frente', previo: null, silencio: guardado.silencio ?? false, visita, ocupado: false, dialogo: null, fin: 'sube', explota: 0,
   retoque: guardado.retoque ?? false, rotulo: null, ensena: false, partida: null,
   records: visita ? { gatobra: entero(url.get('g')), cablebra: entero(url.get('b')) } : recordsDe(nombre0),
   tarjeta: null,
@@ -88,7 +90,7 @@ useStore.subscribe((s, a) => {
   if (s.visita) return
   if (s.diseno !== a.diseno) { const h = new URLSearchParams(location.hash.slice(1)); h.set('c', codifica(s.diseno)); history.replaceState(null, '', '#' + h.toString()) }
   if (s.nombre !== a.nombre) s.set({ records: recordsDe(s.nombre) })
-  const K = ['idioma', 'etapa', 'diseno', 'nombre', 'puestas', 'arriba', 'cerrada', 'sale', 'vuelta', 'limpios', 'silencio', 'retoque'] as const
+  const K = ['idioma', 'etapa', 'diseno', 'nombre', 'puestas', 'arriba', 'cerrada', 'sale', 'vuelta', 'limpios', 'silencio', 'retoque', 'ranura'] as const
   if (K.some(k => s[k] !== a[k])) guarda1(LLAVE, Object.fromEntries(K.map(k => [k, k === 'etapa' && s.etapa === 'idioma' ? 'regalo' : s[k]])))
 })
 if (idioma) { document.documentElement.lang = idioma; document.title = TX.titulo[idioma] }

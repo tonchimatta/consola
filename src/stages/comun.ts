@@ -7,7 +7,7 @@ import { explosion, vivas } from '../engine/poses'
 import { pintaNombre } from '../models/calcos'
 import { geometria } from '../models/consola'
 import type { PiezaId } from '../parts'
-import { flecha, herramienta, siluetas } from '../scene/Extras'
+import { flecha, garra, herramienta, siluetas } from '../scene/Extras'
 import { mundo } from '../scene/Mundo'
 import { materiales } from '../scene/Piezas'
 import { estado, reducido } from '../store'
@@ -24,7 +24,7 @@ export function sacude(n = 1, veces = 3) { if (reducido) return; let i = 0; cons
 export function led(si: boolean) { const m = materiales.lente; if (m) (si ? LED : LED_APAGADO).forEach((c, j) => (m.uniforms.uPal.value as THREE.Vector3[])[8 + j].copy(hex(c))) }
 
 export function base() {
-  gsap.killTweensOf([mundo, post.uNoche, comun.uClaro, explosion, camara]); siluetas.lista = []; flecha.id = null; flecha.plana = false; herramienta.visible = false; centra(); camara.zoom = 1
+  gsap.killTweensOf([mundo, post.uNoche, comun.uClaro, explosion, camara]); siluetas.lista = []; flecha.id = null; flecha.plana = false; herramienta.visible = false; garra.visible = false; centra(); camara.zoom = 1
   estado().set({ ocupado: false, rotulo: null, ensena: false, partida: null, tarjeta: null })
   const s = estado(); pintaNombre(s.etapa === 'revelar' || s.retoque ? s.nombre : '', tonoFrente(s.diseno)[3])
 }

@@ -4,7 +4,7 @@ import { conecta } from './entrada'
 import { cam } from './engine/camara'
 import { avanzaPantalla, retinta } from './models/pantalla'
 import { Director, motor } from './scene/Director'
-import { Cable, Destornillador, Flecha, Siluetas, Tuerca } from './scene/Extras'
+import { Cable, Destornillador, Flecha, Garra, Siluetas, Tuerca } from './scene/Extras'
 import { Mesa, Selva } from './scene/Mundo'
 import { Piezas } from './scene/Piezas'
 import { Regalo } from './scene/Regalo'
@@ -27,7 +27,7 @@ export function App() {
   return <>
     <div ref={caja} className="escena">
       <Canvas orthographic camera={cam as never} gl={{ antialias: false, powerPreference: 'high-performance' }} aria-label={t('escena')}>
-        <Director /><Selva /><Mesa /><Piezas /><Cable /><Siluetas /><Destornillador /><Regalo /><Flecha /><Tuerca /><Inicio />
+        <Director /><Selva /><Mesa /><Piezas /><Cable /><Siluetas /><Destornillador /><Regalo /><Flecha /><Garra /><Tuerca /><Inicio />
       </Canvas>
     </div>
     <Interfaz />

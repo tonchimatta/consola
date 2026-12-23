@@ -17,7 +17,7 @@ const COL_CARTA: Record<string, string> = { o: '#12380f', w: '#ffffff', p: '#dbe
 /* Sobre con sello de corazón: aparece cuando el texto es la carta y no la voz de Tuerca. */
 const SOBRE = [
   ...Array(5).fill('........................'), '.oooooooooooooooooooooo.', '.oppppppppppppppppppppo.', '.owoppppppppppppppppowo.', '.owwoppppppppppppppowwo.', '.owwwoppppppppppppowwwo.', '.owwwwoppprrpprrpowwwwo.', '.owwwwwoprrrrrrrrowwwwo.', '.owwwwwworrRrrrrrowwwwo.', '.owwwwwowrrrrrrrrwowwwo.', '.owwwwowwwrrrrrrwwwowwo.', '.owwwowwwwwrrrrwwwwwowo.', '.owwowwwwwwwrrwwwwwwwoo.', '.owowwwwwwwwwwwwwwwwwwo.', '.oowwwwwwwwwwwwwwwwwwwo.', '.oooooooooooooooooooooo.', ...Array(4).fill('........................')]
-function Retrato({ habla, carta }: { habla: boolean; carta?: boolean }) {
+export function Retrato({ habla, carta }: { habla: boolean; carta?: boolean }) {
   const c = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     let i = 0; const x = c.current!.getContext('2d')!

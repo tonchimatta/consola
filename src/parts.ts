@@ -86,25 +86,28 @@ export const TOTAL = SUELTAS.length - 1
 /** Vuelta correcta de cada pila (0: positivo hacia la pantalla). Van alternadas. */
 export const POLO: Partial<Record<PiezaId, number>> = { bat1: 0, bat2: 1, bat3: 0, bat4: 1 }
 
-/** Personalización: cada pieza de color por separado, acostada sobre la mesa. */
+/** Personalización: cada pieza de color por separado, acostada sobre la mesa. La primera de cada grupo es la que levanta la grúa. */
 export type Ranura = 'frente' | 'atras' | 'tapa' | 'lente' | 'pantalla' | 'cruceta' | 'a' | 'b' | 'start' | 'select' | 'membranas' | 'tornillos' | 'cartucho' | 'cartucho2'
-export type DefRanura = { id: Ranura; nombre: Texto; opciones: Opcion[]; plastico: boolean; grupo?: { nombre: Texto; ids: Ranura[] }; piezas: { id: PiezaId; x: number; z: number; e: number; cara: 'frente' | 'atras'; giro?: number }[] }
+export type DefRanura = { id: Ranura; nombre: Texto; /** Con artículo, para preguntar por ella. */ frase: Texto; /** Qué es, en una línea. */ nota: Texto; opciones: Opcion[]; plastico: boolean; grupo?: { nombre: Texto; ids: Ranura[] }; piezas: { id: PiezaId; x: number; z: number; e: number; cara: 'frente' | 'atras'; giro?: number }[] }
 const CASCO = { nombre: n('Usar en toda la carcasa', 'Use on the whole shell'), ids: ['frente', 'atras', 'tapa'] as Ranura[] }
 const TECLAS = { nombre: n('Usar en todos los botones', 'Use on every button'), ids: ['cruceta', 'a', 'b', 'start', 'select'] as Ranura[] }
+/* El orden de esta lista es el del link para compartir: no cambiarlo. El orden en que se preguntan es ORDEN. */
 export const RANURAS: DefRanura[] = [
-  { id: 'frente', nombre: n('Carcasa frontal', 'Front shell'), opciones: PLASTICOS, plastico: true, grupo: CASCO, piezas: [{ id: 'carcasaFrontal', x: -13.4, z: 0, e: 1, cara: 'frente' }] },
-  { id: 'atras', nombre: n('Carcasa trasera', 'Back shell'), opciones: PLASTICOS, plastico: true, grupo: CASCO, piezas: [{ id: 'carcasaTrasera', x: -3.2, z: 0, e: 1, cara: 'atras' }] },
-  { id: 'lente', nombre: n('Lente', 'Lens'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'lente', x: 6.4, z: -4.9, e: 1, cara: 'frente' }] },
-  { id: 'pantalla', nombre: n('Pantalla', 'Screen'), opciones: PANTALLAS, plastico: false, piezas: [{ id: 'pantalla', x: 14, z: -4.9, e: 1, cara: 'frente' }] },
-  { id: 'tapa', nombre: n('Tapa de las pilas', 'Battery cover'), opciones: PLASTICOS, plastico: true, grupo: CASCO, piezas: [{ id: 'tapa', x: 5.6, z: 1.5, e: 0.9, cara: 'atras' }] },
-  { id: 'cartucho', nombre: n('Cartucho de Gatobra', 'Gatobra cartridge'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'cartucho', x: 11.9, z: 1.5, e: 0.86, cara: 'atras' }] },
-  { id: 'cartucho2', nombre: n('Cartucho de Cablebra', 'Cablebra cartridge'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'cartucho2', x: 17.4, z: 1.5, e: 0.86, cara: 'atras' }] },
-  { id: 'cruceta', nombre: n('Cruceta', 'D-pad'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'cruceta', x: 3.8, z: 6.9, e: 1.15, cara: 'frente' }] },
-  { id: 'b', nombre: n('Botón B', 'B button'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'botonB', x: 7.1, z: 7.4, e: 1.6, cara: 'frente' }] },
-  { id: 'a', nombre: n('Botón A', 'A button'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'botonA', x: 9.6, z: 6.2, e: 1.6, cara: 'frente' }] },
-  { id: 'select', nombre: n('Botón Select', 'Select button'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'select', x: 11.9, z: 7.4, e: 1.6, cara: 'frente' }] },
-  { id: 'start', nombre: n('Botón Start', 'Start button'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'start', x: 13.9, z: 6.4, e: 1.6, cara: 'frente' }] },
-  { id: 'membranas', nombre: n('Membranas', 'Membranes'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'membAB', x: 17.6, z: 5.9, e: 0.9, cara: 'frente' }, { id: 'membSS', x: 17.7, z: 8.2, e: 0.9, cara: 'frente' }] },
-  { id: 'tornillos', nombre: n('Tornillos', 'Screws'), opciones: TORNILLOS, plastico: false, piezas: [{ id: 'tt1', x: 18.4, z: -6, e: 2.4, cara: 'atras' }, { id: 'tt2', x: 18.4, z: -3.8, e: 2.4, cara: 'atras' }] },
+  { id: 'frente', nombre: n('Carcasa frontal', 'Front shell'), frase: n('la carcasa frontal', 'the front shell'), nota: n('Es la cara de tu consola.', 'It is the face of your console.'), opciones: PLASTICOS, plastico: true, grupo: CASCO, piezas: [{ id: 'carcasaFrontal', x: -16.9, z: -4, e: 0.74, cara: 'frente' }] },
+  { id: 'atras', nombre: n('Carcasa trasera', 'Back shell'), frase: n('la carcasa trasera', 'the back shell'), nota: n('Aquí van las pilas y el cartucho.', 'The batteries and the cartridge go here.'), opciones: PLASTICOS, plastico: true, grupo: CASCO, piezas: [{ id: 'carcasaTrasera', x: -9.7, z: -4, e: 0.74, cara: 'atras' }] },
+  { id: 'lente', nombre: n('Lente', 'Lens'), frase: n('el lente', 'the lens'), nota: n('Es el marco que rodea la pantalla.', 'It is the frame around the screen.'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'lente', x: 10.7, z: -8, e: 0.82, cara: 'frente' }] },
+  { id: 'pantalla', nombre: n('Pantalla', 'Screen'), frase: n('la pantalla', 'the screen'), nota: n('Con este color vas a ver los juegos.', 'You will see the games in this color.'), opciones: PANTALLAS, plastico: false, piezas: [{ id: 'pantalla', x: 16.8, z: -8, e: 0.82, cara: 'frente' }] },
+  { id: 'tapa', nombre: n('Tapa de las pilas', 'Battery cover'), frase: n('la tapa de las pilas', 'the battery cover'), nota: n('Cierra las pilas por detrás.', 'It closes the batteries at the back.'), opciones: PLASTICOS, plastico: true, grupo: CASCO, piezas: [{ id: 'tapa', x: 9.8, z: -2.2, e: 0.74, cara: 'atras' }] },
+  { id: 'cartucho', nombre: n('Cartucho de Gatobra', 'Gatobra cartridge'), frase: n('el cartucho de Gatobra', 'the Gatobra cartridge'), nota: n('Es el juego de los bloques que caen.', 'It is the game with falling blocks.'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'cartucho', x: 14.3, z: -2, e: 0.7, cara: 'atras' }] },
+  { id: 'cartucho2', nombre: n('Cartucho de Cablebra', 'Cablebra cartridge'), frase: n('el cartucho de Cablebra', 'the Cablebra cartridge'), nota: n('Es el juego del cable que crece.', 'It is the game with the growing cable.'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'cartucho2', x: 18.4, z: -2, e: 0.7, cara: 'atras' }] },
+  { id: 'cruceta', nombre: n('Cruceta', 'D-pad'), frase: n('la cruceta', 'the D-pad'), nota: n('Con ella te mueves en los juegos.', 'You move with it in the games.'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'cruceta', x: 9.2, z: 3.4, e: 1.1, cara: 'frente' }] },
+  { id: 'b', nombre: n('Botón B', 'B button'), frase: n('el botón B', 'the B button'), nota: n('Es el botón redondo de la izquierda.', 'It is the round button on the left.'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'botonB', x: 12.3, z: 3.9, e: 1.5, cara: 'frente' }] },
+  { id: 'a', nombre: n('Botón A', 'A button'), frase: n('el botón A', 'the A button'), nota: n('Es el botón redondo de la derecha.', 'It is the round button on the right.'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'botonA', x: 14.6, z: 2.9, e: 1.5, cara: 'frente' }] },
+  { id: 'select', nombre: n('Botón Select', 'Select button'), frase: n('el botón Select', 'the Select button'), nota: n('Va al lado de Start.', 'It goes next to Start.'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'select', x: 16.8, z: 3.8, e: 1.5, cara: 'frente' }] },
+  { id: 'start', nombre: n('Botón Start', 'Start button'), frase: n('el botón Start', 'the Start button'), nota: n('Es el que pausa los juegos.', 'It is the one that pauses the games.'), opciones: PLASTICOS, plastico: true, grupo: TECLAS, piezas: [{ id: 'start', x: 18.6, z: 3, e: 1.5, cara: 'frente' }] },
+  { id: 'membranas', nombre: n('Membranas', 'Membranes'), frase: n('las membranas', 'the membranes'), nota: n('Son las gomas que van bajo los botones.', 'They are the rubber pads under the buttons.'), opciones: PLASTICOS, plastico: true, piezas: [{ id: 'membAB', x: 9.4, z: 8.2, e: 0.95, cara: 'frente' }, { id: 'membSS', x: 12.7, z: 8.3, e: 0.95, cara: 'frente' }] },
+  { id: 'tornillos', nombre: n('Tornillos', 'Screws'), frase: n('los tornillos', 'the screws'), nota: n('Son diez y los vas a apretar tú.', 'There are ten, and you will tighten them.'), opciones: TORNILLOS, plastico: false, piezas: [{ id: 'tt1', x: 15.8, z: 8.2, e: 2, cara: 'atras' }, { id: 'tt2', x: 18.2, z: 8.2, e: 2, cara: 'atras' }] },
 ]
+/** Orden en que la grúa va levantando las piezas: de lo más grande a lo más chico. */
+export const ORDEN: Ranura[] = ['frente', 'atras', 'tapa', 'lente', 'pantalla', 'cruceta', 'b', 'a', 'select', 'start', 'membranas', 'tornillos', 'cartucho', 'cartucho2']
 export const RANURA = Object.fromEntries(RANURAS.map(r => [r.id, r])) as Record<Ranura, DefRanura>
