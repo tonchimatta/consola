@@ -9,7 +9,7 @@ import { lcd, NOMBRE_JUEGO, retrato } from './models/pantalla'
 import { motor } from './scene/Director'
 import { estado, t, type JuegoId } from './store'
 import { tonoCartucho, tonoPantalla } from './tonos'
-import { COL, RETRATO } from './ui/Cuadro'
+import { COL, RETRATO } from './models/rostro'
 
 /* La tarjeta para compartir es un cartucho gigante, del color del cartucho de cada quien:
    la etiqueta lleva la foto real de su consola, su nombre y su récord. */

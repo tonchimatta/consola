@@ -1,52 +1,55 @@
-import type { Tono } from '../config'
-import { mini, sprite } from '../models/calcos'
+import type { Idioma, Tono } from '../config'
+import { alFinal, ALTO, ANCHO, BOTON, caja, centrado, mosaico, recuadro, texto } from './dibujo'
 import type { Crea, Tecla } from './tipos'
 
-/* CABLEBRA. Un cable con enchufe que crece cada vez que se come una pila.
-   Cada cinco pilas aparece una luz: vale más mientras antes la alcance. */
-const W = 19, H = 15, X0 = 2, Y0 = 10
+/* CABLEBRA. La culebra de siempre: avanza sola, crece un cuadro con cada manzana
+   y pierde si choca con el borde o consigo misma. Campo de 19 x 15 cuadros de 8 pixeles. */
+const W = 19, H = 15, X0 = 4, Y0 = 20
 type P = { x: number; y: number }
 const DIR: Partial<Record<Tecla, P>> = { izq: { x: -1, y: 0 }, der: { x: 1, y: 0 }, arr: { x: 0, y: -1 }, aba: { x: 0, y: 1 } }
-const PILA = ['.kk.', 'klmk', 'klmk', 'kkkk']
+const MANZANA = ['....33..', '...3....', '.333333.', '31122223', '31222223', '32222223', '.322223.', '..3333..']
+const CABEZA = ['.33333..', '3222223.', '32200323', '32222223', '32222223', '32200323', '3222223.', '.33333..']
+const MUERTA = ['.33333..', '3222223.', '32030323', '32203223', '32203223', '32030323', '3222223.', '.33333..']
 
-export const creaCablebra: Crea = suena => {
-  let cuerpo: P[] = [6, 5, 4, 3].map(x => ({ x, y: 7 })), dir: P = { x: 1, y: 0 }, cola: P[] = [], acum = 0, crece = 0, comidas = 0, bultos: number[] = [], pila: P = { x: 13, y: 7 }, luz: { p: P; t: number } | null = null, muere = 0, espera = 0.7
-  const ocupado = (p: P) => cuerpo.some(c => c.x === p.x && c.y === p.y)
-  const libre = (): P => { for (let i = 0; i < 400; i++) { const p = { x: Math.floor(Math.random() * W), y: Math.floor(Math.random() * H) }; if (!ocupado(p) && !(p.x === pila.x && p.y === pila.y) && !(luz && p.x === luz.p.x && p.y === luz.p.y)) return p } return { x: 0, y: 0 } }
-  const ritmo = () => Math.max(0.065, 0.185 - (g.nivel - 1) * 0.011)
+/** La culebra de cabeza a cola, en pixeles: contorno y relleno unidos de cuadro en cuadro; la cola se afina. */
+export function culebra(x: CanvasRenderingContext2D, C: Tono, l: (readonly [number, number])[], dir: P, bultos: number[] = [], muerta = false, lengua = false) {
+  const n = l.length, une = (k: number, m: number, c: string) => { const [a, b] = l[k], [d, e] = l[k - 1], f = k === n - 1 ? 1 : 0; caja(x, c, Math.min(a, d) + m + (a < d ? f : 0), Math.min(b, e) + m + (b < e ? f : 0), Math.abs(a - d) + 8 - m * 2 - (a !== d ? f : 0), Math.abs(b - e) + 8 - m * 2 - (b !== e ? f : 0)) }
+  for (let k = n - 1; k > 0; k--) une(k, 1, C[3]); for (const k of bultos) if (k) caja(x, C[3], l[k][0], l[k][1], 8, 8)
+  for (let k = n - 1; k > 0; k--) une(k, 2, C[2]); for (const k of bultos) if (k) caja(x, C[2], l[k][0] + 1, l[k][1] + 1, 6, 6)
+  for (let k = 1; k < n; k++) caja(x, C[1], l[k][0] + 3, l[k][1] + 3, 2, 2)
+  const [hx, hy] = l[0]; mosaico(x, muerta ? MUERTA : CABEZA, hx, hy, C, dir.x > 0 ? 0 : dir.y > 0 ? 1 : dir.x < 0 ? 2 : 3)
+  if (lengua) caja(x, C[3], hx + (dir.x > 0 ? 8 : dir.x < 0 ? -3 : 3), hy + (dir.y > 0 ? 8 : dir.y < 0 ? -3 : 3), dir.x ? 3 : 1, dir.y ? 3 : 1)
+}
+export const manzanaSuelta = (x: CanvasRenderingContext2D, C: Tono, a: number, b: number) => mosaico(x, MANZANA, a, b, C)
+
+export const creaCablebra: Crea = (suena, inicial) => {
+  const cuerpo: P[] = [9, 8, 7, 6].map(x => ({ x, y: 7 })), cola: P[] = []; let dir: P = { x: 1, y: 0 }, acum = 0, crece = 0, comidas = 0, bultos: number[] = [], manzana: P = { x: 14, y: 7 }, listos = 1.1, muere = 0, late = 0
+  const libre = (): P => { const l: P[] = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!cuerpo.some(c => c.x === x && c.y === y)) l.push({ x, y }); return l[Math.floor(Math.random() * l.length)] ?? { x: -9, y: -9 } }
+  const paso = () => 0.21 - (Math.min(9, g.nivel) - 1) * 0.0165
   const g = {
-    puntos: 0, nivel: 1, fin: false,
-    pulsa(t: Tecla) { const d = DIR[t]; if (!d || g.fin) return; const u = cola[cola.length - 1] ?? dir; if (cola.length < 2 && (d.x !== -u.x || d.y !== -u.y) && (d.x !== u.x || d.y !== u.y)) { cola.push(d); suena('mueve') } },
+    puntos: 0, nivel: inicial, fin: false,
+    pulsa(t: Tecla) { const d = DIR[t]; if (!d || g.fin) return; const u = cola[cola.length - 1] ?? dir; if (cola.length < 2 && d.x !== -u.x && d.y !== -u.y) { cola.push(d); suena('mueve') } },
     suelta() { /* cada toque es una vuelta */ },
     avanza(dt: number) {
-      if (g.fin) { muere += dt; return }
-      if (espera > 0) { espera -= dt; return }
-      if (luz) { luz.t -= dt; if (luz.t <= 0) luz = null }
-      acum += dt; if (acum < ritmo()) return; acum = 0
+      late += dt; if (g.fin) { muere += dt; return } if (listos > 0) { listos -= dt; return }
+      acum += dt; if (acum < paso()) return; acum = Math.min(acum - paso(), paso() * 0.5)
       dir = cola.shift() ?? dir; const c = { x: cuerpo[0].x + dir.x, y: cuerpo[0].y + dir.y }
       if (c.x < 0 || c.y < 0 || c.x >= W || c.y >= H || cuerpo.slice(0, crece ? undefined : -1).some(b => b.x === c.x && b.y === c.y)) { g.fin = true; suena('fin'); return }
-      cuerpo.unshift(c); if (crece) crece--; else cuerpo.pop(); bultos = bultos.map(b => b + 1).filter(b => b < cuerpo.length)
-      if (c.x === pila.x && c.y === pila.y) {
-        g.puntos += 10 * g.nivel; crece += 2; comidas++; bultos.push(0); suena('come'); pila = libre()
-        if (comidas % 5 === 0) { g.nivel++; suena('nivel'); luz = { p: libre(), t: 6 } }
-      }
-      if (luz && c.x === luz.p.x && c.y === luz.p.y) { g.puntos += Math.ceil(luz.t) * 15 * g.nivel; luz = null; bultos.push(0); suena('bono') }
+      cuerpo.unshift(c); if (crece) crece--; else cuerpo.pop(); bultos = bultos.map(b => b + 1).filter(b => b < cuerpo.length - 1)
+      if (c.x !== manzana.x || c.y !== manzana.y) return
+      g.puntos += 10 * g.nivel; crece++; comidas++; bultos.push(0); suena('come'); manzana = libre(); if (comidas % 5 === 0 && g.nivel < 9) { g.nivel++; suena('nivel') }
     },
-    pinta(x: CanvasRenderingContext2D, C: Tono, t: number, i: 'es' | 'en') {
-      const r = (c: string, a: number, b: number, w: number, h: number) => { x.fillStyle = c; x.fillRect(a, b, w, h) }
-      r(C[0], 0, 0, 80, 72); r(C[3], 0, 0, 80, 8); mini(x, String(g.puntos), 3, 2, C[0]); const nv = (i === 'es' ? 'NIVEL ' : 'LEVEL ') + g.nivel; mini(x, nv, 78 - nv.length * 4, 2, C[1])
-      r(C[3], 0, 8, 80, 64); r(C[0], X0, Y0, W * 4, H * 4); for (let j = 0; j < H; j++) for (let a = 0; a < W; a++) if (a % 3 === 1 && j % 3 === 1) r(C[1], X0 + a * 4 + 1, Y0 + j * 4 + 1, 1, 1)
-      const en = (p: P) => [X0 + p.x * 4, Y0 + p.y * 4] as const, [px, py] = en(pila); sprite(x, PILA, px, py - (Math.floor(t * 3) % 2), { k: C[3], l: C[0], m: C[2] })
-      if (luz && (luz.t > 2 || Math.floor(t * 8) % 2)) { const [a, b] = en(luz.p); sprite(x, ['.kk.', 'kllk', 'kllk', '.kk.'], a, b, { k: C[3], l: C[Math.floor(t * 6) % 2 ? 0 : 1] }); if (Math.floor(t * 6) % 2) { r(C[2], a - 1, b - 1, 1, 1); r(C[2], a + 4, b - 1, 1, 1); r(C[2], a - 1, b + 4, 1, 1); r(C[2], a + 4, b + 4, 1, 1) } r(C[1], 34, 3, Math.ceil(luz.t * 2), 2) }
-      if (g.fin && Math.floor(muere * 8) % 2 && muere < 1.2) return
-      // cable: contorno, relleno y brillo, unidos de casilla en casilla
-      const une = (a: P, b: P, m: number, c: string) => { const [x1, y1] = en(a), [x2, y2] = en(b); r(c, Math.min(x1, x2) + m, Math.min(y1, y2) + m, Math.abs(x1 - x2) + 4 - m * 2, Math.abs(y1 - y2) + 4 - m * 2) }
-      cuerpo.forEach((b, k) => { if (k) une(b, cuerpo[k - 1], 0.5, C[3]) }); x.imageSmoothingEnabled = false
-      cuerpo.forEach((b, k) => { if (k) une(b, cuerpo[k - 1], 1, k % 6 < 3 ? C[1] : C[2]) })
-      bultos.forEach(k => { const b = cuerpo[k]; if (b) { const [a, c] = en(b); r(C[3], a - 1, c - 1, 6, 6); r(C[1], a, c, 4, 4) } })
-      const [hx, hy] = en(cuerpo[0]); r(C[3], hx - 1, hy - 1, 6, 6); r(C[0], hx, hy, 4, 4); const d = dir
-      if (d.x) { const fx = d.x > 0 ? hx + 5 : hx - 3; r(C[2], fx, hy, 2, 1); r(C[2], fx, hy + 3, 2, 1); r(C[3], hx + (d.x > 0 ? 2 : 1), hy, 1, 1); r(C[3], hx + (d.x > 0 ? 2 : 1), hy + 3, 1, 1) }
-      else { const fy = d.y > 0 ? hy + 5 : hy - 3; r(C[2], hx, fy, 1, 2); r(C[2], hx + 3, fy, 1, 2); r(C[3], hx, hy + (d.y > 0 ? 2 : 1), 1, 1); r(C[3], hx + 3, hy + (d.y > 0 ? 2 : 1), 1, 1) }
+    pinta(x: CanvasRenderingContext2D, C: Tono, i: Idioma, pausa: boolean) {
+      const es = i === 'es', en = (p: P) => [X0 + p.x * 8, Y0 + p.y * 8] as const
+      caja(x, C[0], 0, 0, ANCHO, ALTO); texto(x, es ? 'PUNTOS' : 'SCORE', 4, 5, C[2]); texto(x, String(g.puntos), es ? 60 : 52, 5, C[3]); const nv = es ? 'NIVEL' : 'LEVEL'; alFinal(x, nv, 140, 5, C[2]); alFinal(x, String(g.nivel), 156, 5, C[3])
+      caja(x, C[3], 0, 16, ANCHO, 128); caja(x, C[1], 1, 17, ANCHO - 2, 126); caja(x, C[3], 3, 19, ANCHO - 6, 122); caja(x, C[0], X0, Y0, W * 8, H * 8)
+      const [mx, my] = en(manzana); manzanaSuelta(x, C, mx, my - (Math.floor(late * 2.5) % 2))
+      if (!g.fin || muere > 1.1 || Math.floor(muere * 9) % 2 === 0) {
+        culebra(x, C, cuerpo.map(en), dir, bultos, g.fin, !g.fin && late % 1.6 < 0.24)
+      }
+      const aviso = (l: string[]) => { const w = Math.max(...l.map(s => s.length)) * 8 + 16, h = l.length * 13 + 9, y = Math.round(80 - h / 2); recuadro(x, C, 80 - w / 2, y, w, h); l.forEach((s, k) => centrado(x, s, 80, y + 8 + k * 13, C[3])) }
+      if (pausa) aviso(es ? ['PAUSA', `${BOTON} PARA`, 'SEGUIR'] : ['PAUSED', `${BOTON} TO`, 'CONTINUE']); else if (listos > 0.15) aviso([es ? '¿LISTO?' : 'READY?'])
+      if (g.fin && muere > 1.1) aviso([es ? 'FIN DEL JUEGO' : 'GAME OVER', `${es ? 'PUNTOS' : 'SCORE'} ${g.puntos}`, Math.floor(muere * 2) % 2 ? es ? `${BOTON}: OTRA VEZ` : `${BOTON}: AGAIN` : ' '])
     },
   }
   return g

@@ -117,8 +117,24 @@ void main(){
 
 const amplia = /* glsl */ `
 precision highp float; precision highp int;
-layout(location=0) out vec4 o; uniform sampler2D t; uniform float f; uniform vec2 uSacude;
-void main(){ ivec2 p = ivec2(floor(gl_FragCoord.xy / f)) + ivec2(uSacude); o = vec4(texelFetch(t, clamp(p, ivec2(0), textureSize(t, 0) - 1), 0).rgb, 1.); }`
+layout(location=0) out vec4 o; uniform sampler2D t, uLcd; uniform float f; uniform vec2 uSacude; uniform vec4 uMarco; uniform vec3 uTonos[4];
+void main(){
+  vec2 g = gl_FragCoord.xy / f + uSacude; vec3 c = texelFetch(t, clamp(ivec2(floor(g)), ivec2(0), textureSize(t, 0) - 1), 0).rgb;
+  // jugando, la pantalla de la consola se dibuja con los pixeles del monitor: ninguno de los suyos se pierde
+  if(uMarco.z > uMarco.x){
+    vec2 u = (g - uMarco.xy) / (uMarco.zw - uMarco.xy); bool es = false; for(int i = 0; i < 4; i++) if(distance(c, uTonos[i]) < .02) es = true;
+    vec2 borde = 1.5 / (uMarco.zw - uMarco.xy); // el vidrio asoma un pixel alrededor: repite el borde
+    if(es && all(greaterThan(u, -borde)) && all(lessThan(u, 1. + borde))){
+      vec2 n = vec2(textureSize(uLcd, 0)), k = u * n - .5, b = floor(k), w = clamp((k - b - .5) * (uMarco.zw - uMarco.xy) * f / n + .5, 0., 1.); ivec2 q = ivec2(b), m = ivec2(n) - 1;
+      #define L(x, y) texelFetch(uLcd, clamp(q + ivec2(x, y), ivec2(0), m), 0).rgb
+      c = mix(mix(L(0, 0), L(1, 0), w.x), mix(L(0, 1), L(1, 1), w.x), w.y);
+    }
+  }
+  o = vec4(c, 1.);
+}`
+/** La pantalla de la consola mientras se juega. `obj` es nulo el resto del tiempo. Mide 5,12 x 4,608 cm. */
+export const visor = { obj: null as THREE.Object3D | null, tex: null as THREE.Texture | null, tonos: ['#000', '#000', '#000', '#000'] as readonly string[] }
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3()
 
 const tri = new THREE.BufferGeometry()
 tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))
@@ -150,7 +166,7 @@ export class Pipeline {
     })
     this.mf = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, vertexShader: pantalla, fragmentShader: amplia, depthTest: false, depthWrite: false,
-      uniforms: { t: { value: this.c.texture }, f: { value: 1 }, uSacude: post.uSacude },
+      uniforms: { t: { value: this.c.texture }, f: { value: 1 }, uSacude: post.uSacude, uLcd: { value: null }, uMarco: { value: new THREE.Vector4() }, uTonos: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) } },
     })
     for (const [e, m] of [[this.escC, this.mc], [this.escF, this.mf]] as const) {
       const q = new THREE.Mesh(tri, m); q.frustumCulled = false; e.add(q)
@@ -168,10 +184,10 @@ export class Pipeline {
     gl.setPixelRatio(dpr); gl.setSize(cssW, cssH, false)
     this.a.setSize(w, h); this.b.setSize(w, h); this.c.setSize(w, h)
     this.mf.uniforms.f.value = factor
-    const px = factor / dpr
+    const px = factor / dpr; medida.t = Math.max(Math.round(factor * 0.55), Math.ceil(1.5 * dpr)) / dpr
     document.documentElement.style.setProperty('--px', `${px}px`)
     // pixel de las letras: también un número entero de pixeles reales
-    document.documentElement.style.setProperty('--t', `${Math.max(Math.round(factor * 0.55), Math.ceil(1.5 * dpr)) / dpr}px`)
+    document.documentElement.style.setProperty('--t', `${medida.t}px`)
   }
 
   dibuja(gl: THREE.WebGLRenderer, escena: THREE.Scene, cam: THREE.OrthographicCamera, alMonitor = true) {
@@ -204,7 +220,15 @@ export class Pipeline {
     gl.autoClear = false
     sprites.dibuja(gl, cam, this.a.depthTexture!)
     gl.autoClear = true
-    gl.setRenderTarget(null); if (alMonitor) gl.render(this.escF, camPlana)
+    gl.setRenderTarget(null); if (alMonitor) { this.enmarca(cam); gl.render(this.escF, camPlana) }
+  }
+
+  /** Dónde cae la pantalla de la consola, en pixeles de la escena. Solo cuando mira de frente. */
+  enmarca(cam: THREE.OrthographicCamera) {
+    const u = this.mf.uniforms, m = u.uMarco.value as THREE.Vector4, { obj, tex, tonos } = visor; m.set(0, 0, 0, 0); if (!obj || !tex) return
+    const { w, h } = medida, en = (v: THREE.Vector3, x: number, y: number) => { v.set(x, y, 0).applyMatrix4(obj.matrixWorld).project(cam); v.set((v.x + 1) / 2 * w, (v.y + 1) / 2 * h, 0) }
+    en(v1, -2.56, 0.02 - 2.304); en(v2, 2.56, 0.02 - 2.304); en(v3, 2.56, 0.02 + 2.304); if (Math.abs(v1.y - v2.y) > 0.4 || Math.abs(v2.x - v3.x) > 0.4) return
+    m.set(Math.round(v1.x), Math.round(v1.y), Math.round(v3.x), Math.round(v3.y)); u.uLcd.value = tex; tonos.forEach((c, i) => (u.uTonos.value as THREE.Vector3[])[i].copy(hex(c)))
   }
 
   /** Dibuja una toma de otro tamaño sin tocar lo que se ve en el monitor. */

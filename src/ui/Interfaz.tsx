@@ -122,12 +122,24 @@ function Libre() {
   )
 }
 
+type Mando = [teclas: (string | [NombreIcono, boolean?])[], que: 'mover' | 'girar' | 'bajarRapido' | 'doblar' | 'pausar']
+const MANDOS: Record<JuegoId, Mando[]> = TACTIL
+  ? { gatobra: [[[['flecha', true], ['flecha']], 'mover'], [['A'], 'girar'], [[['abajo']], 'bajarRapido'], [['Start'], 'pausar']], cablebra: [[[['flecha', true], ['arriba'], ['abajo'], ['flecha']], 'doblar'], [['Start'], 'pausar']] }
+  : { gatobra: [[['A', 'D'], 'mover'], [['W'], 'girar'], [['S'], 'bajarRapido'], [['Enter'], 'pausar']], cablebra: [[['W', 'A', 'S', 'D'], 'doblar'], [['Enter'], 'pausar']] }
+/** Instrucciones y botones del juego: al lado de la consola si cabe, abajo si no. */
 function Juego() {
-  const t = useT(), p = useStore(s => s.partida), r = useStore(s => s.records), set = useStore(s => s.set); if (!p) return null
-  const g = p.juego === 'gatobra', { completa } = rev.tomaJuego(true)
-  return <section className={`panel juego ${p.fin ? 'fin' : ''}`}>
-    <p role="status">{p.fin ? p.nuevo ? t('nuevoRecord', { p: p.puntos }) : t('hiciste', { p: p.puntos, r: r[p.juego] }) : t(TACTIL ? g ? 'dedosGatobra' : 'dedosCablebra' : g ? 'teclasGatobra' : 'teclasCablebra')}</p>
-    <div className="fila">{p.fin && <><Boton activo onClick={() => rev.otraVez()}>{t('otraVez')}</Boton>{r[p.juego] > 0 && <Boton onClick={() => { suena.elige(); set({ tarjeta: p.juego }) }}>{t('compartirRecord')}</Boton>}</>}
+  const t = useT(), p = useStore(s => s.partida), r = useStore(s => s.records), set = useStore(s => s.set), [, repasa] = useState(0)
+  useEffect(() => { let k = 0; const f = () => { clearTimeout(k); k = window.setTimeout(() => repasa(n => n + 1), 120) }; addEventListener('resize', f); return () => { removeEventListener('resize', f); clearTimeout(k) } }, [])
+  if (!p) return null
+  const g = p.juego === 'gatobra', { completa, alLado } = rev.tomaJuego(p.cerca), nombre = NOMBRE_JUEGO[p.juego][0] + NOMBRE_JUEGO[p.juego].slice(1).toLowerCase()
+  // tras un clic el foco vuelve a la página, para que Enter y espacio lleguen a la consola
+  return <section className={`panel juego ${alLado ? 'lado' : ''}`} aria-label={nombre} onClick={e => { if (e.detail) (document.activeElement as HTMLElement | null)?.blur() }}>
+    {p.fin ? <p role="status">{p.nuevo ? t('nuevoRecord', { p: p.puntos }) : t('hiciste', { p: p.puntos, r: r[p.juego] })}</p> : <>
+      {(!p.empezo || alLado) && <p>{t(g ? 'metaGatobra' : 'metaCablebra')}</p>}
+      <dl className="mandos">{MANDOS[p.juego].map(([k, que]) => <div key={que}><dt>{k.map((q, i) => <kbd key={i}>{typeof q === 'string' ? q : <Icono n={q[0]} espejo={q[1]} />}</kbd>)}</dt><dd>{t(que)}</dd></div>)}</dl>
+      {alLado && !TACTIL && <p className="ayuda">{t('tambienFlechas')}</p>}{!p.empezo && <p className="ayuda">{t(TACTIL ? 'nivelDedos' : 'nivelTeclas')}</p>}</>}
+    <div className="fila">{!p.empezo && <Boton activo onClick={() => rev.otraVez()}>{t('empezar')}</Boton>}
+      {p.fin && <><Boton activo onClick={() => rev.otraVez()}>{t('otraVez')}</Boton><Boton onClick={() => rev.vuelveAPortada()}>{t('elegirNivel')}</Boton>{r[p.juego] > 0 && <Boton onClick={() => { suena.elige(); set({ tarjeta: p.juego }) }}>{t('compartirRecord')}</Boton>}</>}
       {!completa && !p.fin && <Boton tono="suave" onClick={() => rev.cambiaToma()}>{t(p.cerca ? 'consolaCompleta' : 'acercarPantalla')}</Boton>}<Boton tono="suave" onClick={() => rev.sale()}>{t('salir')}</Boton></div>
   </section>
 }

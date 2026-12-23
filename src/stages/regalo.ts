@@ -15,6 +15,7 @@ import { CAJA, papeles, regalo, reiniciaRegalo, rompe } from '../scene/Regalo'
 import { estado, reducido, t as tx, TACTIL, VACIO } from '../store'
 import { tonoPantalla } from '../tonos'
 import { alto, base, mide, sacude, V } from './comun'
+import { avanzaCorte, cortando, cuadroCorte, iniciaCorte, limpiaCorte } from './corte'
 import { calla, di, dice, espera, nuevoTurno, vigente } from './dialogo'
 import { iniciaElegir } from './elegir'
 import { iniciaRevelar } from './revelar'
@@ -31,45 +32,48 @@ export function iniciaIdioma() {
 }
 export function eligeIdioma(i: Idioma) { const primera = estado().etapa === 'idioma'; estado().set({ idioma: i }); suena.elige(); if (!primera) return; if (estado().visita) void iniciaRevelar(false); else iniciaRegalo() }
 
-let barra = 0, nivel = 0, ultimo = 0, ritmo = 1, toques = 0, abriendo = false
+/* La barra tiene cuatro partes: tres papeles, que se rompen a clics, y la cinta, que se corta. */
+const PAPELES = papeles.length
+let barra = 0, nivel = 0, ultimo = 0, ritmo = 1, toques = 0, abriendo = false, turno = 0
 export function iniciaRegalo() {
-  const t = nuevoTurno(); base(); estado().set({ ...VACIO, etapa: 'regalo', barra: 0, retoque: false, fin: 'sube', explota: 0 })
+  const t = turno = nuevoTurno(); base(); limpiaCorte(); estado().set({ ...VACIO, etapa: 'regalo', barra: 0, retoque: false, fin: 'sube', explota: 0 })
   barra = 0; nivel = 0; ultimo = 0; toques = 0; abriendo = false; mesaLimpia(); reiniciaRegalo(); herramienta.visible = true; tuerca.curioso = false; tuerca.mira.set(0, 5, 0)
   Object.assign(camara, { x: 0, y: 0, z: 0, az: 45, el: 30, w: 66, h: 40, lado: 0, abajo: 0.25 }); encuadra({ y: 3.2, ...mide(39, 21) }, reducido ? 0 : 1.8, 'power3.inOut')
   regalo.alto = 26; gsap.to(regalo, { alto: 0, duration: reducido ? 0.01 : 0.9, delay: reducido ? 0 : 0.9, ease: 'bounce.out', onComplete: () => { if (vigente(t)) { sacude(1, 4); suena.golpe(0) } } })
   dice(tx(TACTIL ? 'llegaTactil' : 'llega'))
 }
 /** Al cambiar de idioma, el texto en pantalla también cambia. */
-export function repiteRegalo() { if (!abriendo) dice(nivel ? tx((['capa1', 'capa2', 'capa3'] as const)[nivel - 1]) : tx(TACTIL ? 'llegaTactil' : 'llega')) }
+export function repiteRegalo() { if (!abriendo) dice(nivel ? tx((['capa1', 'capa2', 'corta'] as const)[nivel - 1]) : tx(TACTIL ? 'llegaTactil' : 'llega')) }
 export function toca(donde?: THREE.Vector3) {
-  if (abriendo || regalo.alto > 1) return
+  if (cortando()) { avanzaCorte(); return } if (abriendo || nivel >= PAPELES || regalo.alto > 1) return
   const t = performance.now() / 1000, dt = t - ultimo; ultimo = t; toques++
   ritmo = dt < 1 ? ritmo * 0.6 + (1 / Math.max(dt, 0.06)) * 0.4 : 1
-  barra = Math.min(1, barra + D.subidaPorToque * (0.6 + 0.4 * Math.min(ritmo / D.ritmoIdeal, 1)))
+  barra = Math.min(PAPELES / 4, barra + D.subidaPorToque * (0.6 + 0.4 * Math.min(ritmo / D.ritmoIdeal, 1)))
   suena.golpe(toques); vibra(8)
   const p = donde ?? V(CAJA.x * (Math.random() - 0.3), CAJA.y * 0.8, CAJA.z)
-  sprites.lanza('papel', p, 2, { colores: papeles[Math.min(3, nivel)].colores, fuerza: 7, sube: 9, vida: 0.9, piso: 0.1 })
+  sprites.lanza('papel', p, 2, { colores: papeles[Math.min(PAPELES - 1, nivel)].colores, fuerza: 7, sube: 9, vida: 0.9, piso: 0.1 })
   sprites.lanza('confeti', p, 2, { colores: ['#ff4d74', '#ffd45c', '#8fe3f2', '#ffffff'], fuerza: 8, sube: 11, vida: 1.1, piso: 0.1 })
   if (!reducido) {
     const s = toques % 2 ? 1 : -1; gsap.killTweensOf(regalo.giro); gsap.killTweensOf(regalo, 'aplasta')
     regalo.giro.set((Math.random() - 0.5) * 0.08, s * 0.07, s * 0.06); gsap.to(regalo.giro, { x: 0, y: 0, z: 0, duration: 0.5, ease: 'elastic.out(1.2, 0.3)' })
     regalo.aplasta = 0.1; gsap.to(regalo, { aplasta: 0, duration: 0.45, ease: 'elastic.out(1.3, 0.35)' })
   }
-  const n = Math.min(4, Math.floor(barra * 4 + 1e-6)); if (n > nivel) subeNivel(n); muestraBarra()
+  const n = Math.min(PAPELES, Math.floor(barra * 4 + 1e-6)); if (n > nivel) subeNivel(n); muestraBarra()
 }
-function muestraBarra() { const b = Math.floor(barra * 20 + 1e-6) / 20; if (estado().barra !== b) estado().set({ barra: b }); regalo.rasga = nivel < 4 ? 0.16 + (barra * 4 - nivel) * 0.42 : 0 }
+function muestraBarra() { const b = Math.floor(barra * 20 + 1e-6) / 20; if (estado().barra !== b) estado().set({ barra: b }); regalo.rasga = nivel < PAPELES ? 0.16 + (barra * 4 - nivel) * 0.42 : 0 }
 function subeNivel(n: number) {
   nivel = n; suena.rasga(); sacude(1, 5); vibra(40); rompe(n - 1); regalo.capa = n
   if (n === 1) gsap.to(regalo, { cinta: 1, duration: 0.5 })
-  if (n < 4) repiteRegalo(); else void abre()
+  if (n < PAPELES) { repiteRegalo(); return }
+  calla(); void iniciaCorte(turno, k => { barra = (PAPELES + k) / 4; muestraBarra() }, () => void abre())
 }
 async function abre() {
-  const t = nuevoTurno(); abriendo = true; estado().set({ ocupado: true, barra: 1 }); calla(); await espera(0.5); if (!vigente(t)) return
+  const t = nuevoTurno(); abriendo = true; estado().set({ ocupado: true, barra: 1 }); calla(); await espera(0.45); if (!vigente(t)) return
   suena.abre(); gsap.to(regalo, { aplasta: 0.22, duration: 0.35, ease: 'power2.out' }); await espera(0.4); if (!vigente(t)) return
   gsap.to(regalo, { aplasta: 0, duration: 0.5, ease: 'elastic.out(1.4, 0.3)' }); gsap.to(regalo, { tapas: 1, duration: 0.5, ease: 'back.out(2)' }); sacude(2, 7); vibra(120)
   sprites.lanza('confeti', V(0, 8, 0), 90, { colores: ['#ff4d74', '#ffd45c', '#8fe3f2', '#ffffff', '#a4e05a', '#b684f2'], fuerza: 16, sube: 26, radio: 4, vida: 2.4, piso: 0.1 })
   sprites.lanza('brillo', V(0, 10, 0), 26, { colores: ['#ffffff', '#fff0a0'], fuerza: 12, sube: 14, radio: 5, vida: 1.2, g: 2 })
-  vuelanPiezas(); tuerca.curioso = true; tuerca.mira.set(0, 13, 0); encuadra({ x: 0, z: 0, y: 12.4, ...mide(28, 24.5) }, 1.5)
+  vuelanPiezas(); tuerca.curioso = true; tuerca.mira.set(0, 13, 0); encuadra({ x: 0, z: 0, y: 12.4, el: 30, ...mide(28, 24.5) }, 1.5)
   gsap.to(post.uNoche, { value: 1, duration: 1.1, delay: 0.5, ease: 'none' }); gsap.to(regalo, { disuelve: 1, duration: 0.8, delay: 0.8, ease: 'none', onComplete: () => { regalo.visible = false } })
   setTimeout(() => { if (vigente(t)) { mundo.adornos = 1; herramienta.visible = false } }, 1700)
   suena.noche(true); await espera(2.3); if (!vigente(t)) return
@@ -86,6 +90,6 @@ function vuelanPiezas() {
   })
 }
 export function cuadroRegalo(dt: number) {
-  if (abriendo) return; const t = performance.now() / 1000
-  if (ultimo && t - ultimo > D.pausaAntesDeBajar) { barra = Math.max(nivel / 4, barra - (barra > 0.75 ? D.bajadaFinal : D.bajada) * dt); muestraBarra() }
+  if (cortando()) { cuadroCorte(dt); return } if (abriendo || nivel >= PAPELES) return; const t = performance.now() / 1000
+  if (ultimo && t - ultimo > D.pausaAntesDeBajar) { barra = Math.max(nivel / 4, barra - (nivel === PAPELES - 1 ? D.bajadaFinal : D.bajada) * dt); muestraBarra() }
 }

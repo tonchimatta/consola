@@ -36,10 +36,10 @@ export const DIFICULTAD = {
   pausaAntesDeBajar: 0.45,
   /** Cuánto baja por segundo. */
   bajada: 0.08,
-  /** Cuánto baja por segundo pasado el 75 %. */
+  /** Cuánto baja por segundo en el último papel. */
   bajadaFinal: 0.025,
-  /** Vueltas del destornillador por tornillo. */
-  vueltasTornillo: 1.25,
+  /** Vueltas que da un tornillo al apretarse. */
+  vueltasTornillo: 2,
   /** Distancia (cm de la mesa) a la que una pieza encaja sola. */
   imanPieza: 1.9,
   /** Soplidos para limpiar un cartucho. */

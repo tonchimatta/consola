@@ -4,6 +4,7 @@ import type { Tono } from '../config'
 import { CAPA, G, pixelMaterial, type PixelMat } from '../engine/pixelMaterial'
 import { papel } from '../models/calcos'
 import { caja, cil, ext, poli, une, type Trozo } from '../models/geo'
+import { Cortacarton } from './Cortacarton'
 import { motor } from './Director'
 import gsap from 'gsap'
 import { sprites } from '../engine/sprites'
@@ -12,10 +13,11 @@ export const CAJA = { x: 6.4, y: 8, z: 5 } // medio ancho, alto y medio fondo
 const PASO_CAPA = 0.13
 const CARTON: Tono = ['#e6bd7e', '#bd8653', '#80543a', '#a8744a']
 const CINTA: Tono = ['#fff6d8', '#f0c04a', '#b5702e', '#c98a34']
-export const papeles = [0, 1, 2, 3].map(papel)
+export const papeles = [0, 1, 2].map(papel)
 
 export const regalo = {
   visible: false, giro: new THREE.Vector3(), alto: 0, aplasta: 0, capa: 0, rasga: 0, cinta: 0, tapas: 0, disuelve: 0,
+  /** La caja misma: el cortacartón usa sus coordenadas. */ obj: null as THREE.Group | null,
 }
 type Trizo = { m: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; piso: number; vivo: boolean; t: number }
 const trizos: Trizo[] = []
@@ -36,14 +38,16 @@ export function rompe(capa: number) {
 
 function geometrias() {
   const { x, y, z } = CAJA
-  const cap = [0, 1, 2, 3].map(i => { const e = (3 - i) * PASO_CAPA + 0.08; return une([{ g: caja(-x - e, 0.02, -z - e, x + e, y + e, z + e) }]) })
+  const N = papeles.length - 1, cap = papeles.map((_, i) => { const e = (N - i) * PASO_CAPA + 0.08; return une([{ g: caja(-x - e, 0.02, -z - e, x + e, y + e, z + e) }]) })
+  // impreso en el cartón: este lado arriba
+  const flecha = (c: number): Trozo => { const g = ext(poli([[-0.24, 0], [0.24, 0], [0.24, 1.2], [0.75, 1.2], [0, 2.3], [-0.75, 1.2], [-0.24, 1.2]]), 0, 0.03); g.rotateY(Math.PI / 2); g.translate(x, 3.2, c); return { g, sub: 3, pal: 2 } }
   // cartón: paredes, y dos tapas aparte para abrirlas
   const carton = une([
     { g: caja(-x, 0, -z, x, 0.2, z), sub: 0 }, { g: caja(-x, 0, -z, x, y, -z + 0.18), sub: 0 }, { g: caja(-x, 0, z - 0.18, x, y, z), sub: 0 }, { g: caja(-x, 0, -z, -x + 0.18, y, z), sub: 0 }, { g: caja(x - 0.18, 0, -z, x, y, z), sub: 0 },
-    { g: caja(-1, y - 2.6, z, 1, y, z + 0.03), sub: 1, pal: 1 }, { g: caja(x, 3, -2.4, x + 0.03, 5.4, -0.2), sub: 2, pal: 1 },
+    { g: caja(-1.1, y - 1.6, z, 1.1, y, z + 0.03), sub: 1, pal: 1 }, { g: caja(-1.1, y - 1.6, -z - 0.03, 1.1, y, -z), sub: 1, pal: 1 }, { g: caja(x, 3, -2.4, x + 0.03, 5.4, -0.2), sub: 2, pal: 1 }, flecha(1.5), flecha(3.3), { g: caja(x, 2.7, 0.6, x + 0.03, 2.9, 4.2), sub: 3, pal: 2 },
   ])
-  const tapa = une([{ g: caja(0, -0.1, -z, x, 0.1, z), sub: 0 }, { g: caja(x - 1.1, -0.12, -1, x, 0.13, 1), sub: 1, pal: 1 }])
-  const e = 3 * PASO_CAPA + 0.16, w = 0.85
+  const tapa = une([{ g: caja(0, -0.1, -z, x, 0.1, z), sub: 0 }, { g: caja(x - 1.1, -0.12, -z, x, 0.13, z), sub: 1, pal: 1 }])
+  const e = N * PASO_CAPA + 0.16, w = 0.85
   const lazo = (s: number): Trozo[] => {
     const forma = poli([[0, 0], [1.2, 1.5], [2.7, 1.9], [3.7, 1.2], [3.7, 0.2], [2.6, -0.2], [1.2, -0.1]])
     const h = poli([[1.1, 0.55], [2.4, 1.25], [3, 0.95], [2.9, 0.5], [1.6, 0.3]]); forma.holes.push(new THREE.Path(h.getPoints()))
@@ -77,12 +81,12 @@ export function Regalo() {
   const geo = useMemo(geometrias, [])
   const mat = useMemo(() => ({
     papel: papeles.map((p, i) => pixelMaterial({ tonos: [CARTON], parte: 200 + i, grupo: G.regalo, define: 'PAPEL', calco: { tex: p.t, rect: [0, 0, 1, 1], cara: 5, pal: 9 } })),
-    carton: pixelMaterial({ tonos: [CARTON, ['#fff6d8', '#e0c69a', '#a98a66', '#a8744a']], parte: 198, grupo: G.regalo }),
+    carton: pixelMaterial({ tonos: [CARTON, ['#fff6d8', '#e0c69a', '#a98a66', '#a8744a'], ['#a8744a', '#8e5b3b', '#663f2c', '#8e5b3b']], parte: 198, grupo: G.regalo }),
     cinta: pixelMaterial({ tonos: [CINTA, ['#f0c04a', '#d08f35', '#8e4f24', '#c98a34']], parte: 210, grupo: G.regalo }),
     trizo: geo.tr.map((_, i) => pixelMaterial({ tonos: [CARTON], parte: 212 + i, grupo: G.regalo, define: 'PAPEL', lado: THREE.DoubleSide, calco: { tex: papeles[0].t, rect: [0, 0, 1, 1], cara: 5, pal: 9 } })),
   }), [geo])
   useEffect(() => {
-    raiz.current!.traverse(o => { if ((o as THREE.Mesh).isMesh) o.layers.enable(CAPA.sombra) })
+    regalo.obj = cuerpo.current; raiz.current!.traverse(o => { if ((o as THREE.Mesh).isMesh) o.layers.enable(CAPA.sombra) })
     const f = (dt: number) => {
       const r = regalo; raiz.current!.visible = r.visible; if (!r.visible) return
       const c = cuerpo.current!; c.rotation.set(r.giro.x, r.giro.y, r.giro.z); c.position.y = r.alto; const a = r.aplasta; c.scale.set(1 + a * 0.5, 1 - a, 1 + a * 0.5)
@@ -108,6 +112,7 @@ export function Regalo() {
         <mesh ref={t1} geometry={geo.tapa} material={mat.carton} position={[-CAJA.x, CAJA.y - 0.16, 0]} />
         <mesh ref={t2} geometry={geo.tapa} material={mat.carton} position={[CAJA.x, CAJA.y - 0.16, 0]} scale={[-1, 1, 1]} />
         <mesh ref={moño} geometry={geo.cinta} material={mat.cinta} />
+        <Cortacarton alto={CAJA.y - 0.03} largo={CAJA.z} />
       </group>
       {geo.tr.map((t, i) => <mesh key={i} geometry={t.g} material={mat.trizo[i]} visible={false} userData={{ centro: t.c, n: t.n }} frustumCulled={false}
         ref={m => { if (m && !trizos.some(k => k.m === m)) trizos.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), piso: 0, vivo: false, t: 0 }) }} />)}

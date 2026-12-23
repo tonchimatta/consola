@@ -1,21 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { suena } from '../audio'
+import { BOCA, CIERRA, COL, RETRATO } from '../models/rostro'
 import { tuerca } from '../scene/Extras'
 import { responde } from '../stages/dialogo'
 import { reducido, useStore, useT } from '../store'
 import { Icono } from './Icono'
 
-/* Retrato de Tuerca: 24 x 24 pixeles. */
-export const RETRATO = [
-  '........................', '.........oooooo.........', '.......oowwggwwoo.......', '.oo...owwgwwwwgwwo...oo.',
-  'occo.owwgwwwwwwgwwo.occo', 'ocpcoowwgwwwwwwgwwoocpco', 'ocppowwwgwwwwwwgwwwoppco', 'ocpooggggggggggggggoopco',
-  '.obcoooooooooooooooocbo.', '..obccccccccccccccccbo..', '..obccxxxxccccxxxxccbo..', '..orrxccccxccxccccxrro..',
-  '..obxxcwocxxxxcwocxxbo..', '..orrxcoocxmmxcoocxrro..', '..obcxcoocxmmxcoocxcbo..', '..orrcxxxxmppmxxxxcrro..',
-  '..obcccmmmmoommmmcccbo..', '...obccmmmommommmccbo...', '....obbcmmmmmmmmcbbo....', '.....oobbmmmmmmbboo.....',
-  '....olsloooooooolslo....', '...ollsllmmmmmmllsllo...', '..olllslllmmmmlllslllo..', '..olllslllmmmmlllslllo..']
-const BOCA: Record<number, string> = { 17: '...obccmmmoooommmccbo...', 18: '....obbcmmoppommcbbo....' }
-const CIERRA: Record<number, string> = { 12: '..obxxccccxxxxccccxxbo..', 13: '..orrxccccxmmxccccxrro..', 14: '..obcxooooxmmxooooxcbo..' }
-export const COL: Record<string, string> = { o: '#12380f', w: '#ffffff', g: '#b9cfd6', c: '#fbe6b4', b: '#d99550', r: '#7a4a2c', m: '#fff8ea', p: '#f08f86', x: '#6b3a2b', l: '#c9f02e', s: '#dfe5e8' }
 const COL_CARTA: Record<string, string> = { o: '#12380f', w: '#ffffff', p: '#dbe5c9', r: '#ff4d74', R: '#ffc2d0' }
 /* Sobre con sello de corazón: aparece cuando el texto es la carta y no la voz de Tuerca. */
 const SOBRE = [

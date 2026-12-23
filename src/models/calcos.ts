@@ -77,6 +77,8 @@ export function mini(x: CanvasRenderingContext2D, texto: string, px: number, py:
   for (const c of s) { const m = MINI[sinTilde(c)]; if (m) [...m].forEach((f, j) => { const v = +f; for (let i = 0; i < 3; i++) if (v & (4 >> i)) x.fillRect(ox + i * ex, py + j * ey, ex, ey) }); ox += paso }
   return ancho
 }
+/** Los puntos de una letra chica, para dibujarla con bloques. */
+export const puntosMini = (c: string) => [...(MINI[sinTilde(c)] ?? '')].flatMap((f, j) => [0, 1, 2].filter(i => +f & (4 >> i)).map(i => [i, j] as const))
 /** El gato, con casco y chaleco, para la pantalla de la consola. */
 export const GATO = {
   a: ['......kkkk.', '.....kllllk', 'k...kkkkkkk', 'k...kllklk.', 'k...kllllmk', '.kkkkkllkk.', '.kmmkmmmk..', '.kllmmllk..', '.klllllk...', '.kkllkkk...', '.k.k.k.k...', 'kk.kk.kk...'],
@@ -109,7 +111,7 @@ export function pintaEtiqueta(cual: 'cartucho' | 'cartucho2', tono: Tono, polvo:
 /** Papeles de regalo, un dibujo por capa. */
 export function papel(tipo: number) {
   const { x, t, c } = lienzo(48, 48)
-  const f = [['#e8425a', '#ffd9c2', '#a82450'], ['#2f9aa6', '#f7e27a', '#1d6480'], ['#f2b13c', '#c23b4e', '#fff3c4'], ['#7a4fc0', '#a4e05a', '#ffd0ec']][tipo]
+  const f = [['#e8425a', '#ffd9c2', '#a82450'], ['#2f9aa6', '#f7e27a', '#1d6480'], ['#f2b13c', '#c23b4e', '#fff3c4']][tipo]
   x.fillStyle = f[0]; x.fillRect(0, 0, 48, 48)
   if (tipo === 0) for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { // crucetas
     const a = i * 12 + (j % 2) * 6, b = j * 12; x.fillStyle = (i + j) % 2 ? f[1] : f[2]; x.fillRect(a + 2, b + 4, 7, 3); x.fillRect(a + 4, b + 2, 3, 7)
@@ -118,7 +120,6 @@ export function papel(tipo: number) {
   if (tipo === 2) for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { // tornillos
     const a = i * 12 + (j % 2) * 6, b = j * 12; x.fillStyle = f[(i + j) % 2 + 1]; x.fillRect(a + 3, b + 2, 4, 6); x.fillRect(a + 2, b + 3, 6, 4); x.fillStyle = f[0]; x.fillRect(a + 3, b + 4, 4, 1)
   }
-  if (tipo === 3) for (let j = 0; j < 48; j++) for (let i = 0; i < 48; i++) { const z = Math.abs(((i + 24) % 12) - 6); const k = (j + z) % 12; if (k < 3) { x.fillStyle = f[1]; x.fillRect(i, j, 1, 1) } else if (k === 6) { x.fillStyle = f[2]; x.fillRect(i, j, 1, 1) } }
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true
   return { t, c, colores: f }
 }

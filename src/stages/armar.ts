@@ -122,12 +122,8 @@ function busca(x: number, y: number): { t: 'pieza' | 'mitad'; h: Toque } | null 
   if (a && (!b || a.d <= b.d)) return { t: 'pieza', h: a }; if (b && (!c || b.d < c.d + 0.4)) return { t: 'pieza', h: b }; return c ? { t: 'mitad', h: c } : null
 }
 /** Qué se toma en este punto. La entrada usa la respuesta para saber qué está haciendo la mano. */
-export function agarra(x: number, y: number): 'pieza' | 'mitad' | 'mano' | 'giro' | '' {
-  const s = estado(); if (s.ocupado) return ''; mueveAlgo()
-  if (herramienta.modo === 'puesta') {
-    const otro = tornilloEn(x, y); if (otro && otro !== herramienta.id) { engrana(otro); empiezaGiro(x, y); return 'giro' }
-    if (lejos(x, y) < 3.4 || sobreHerramienta(x, y)) { empiezaGiro(x, y); return 'giro' } guardaHerramienta()
-  } else if (sobreHerramienta(x, y)) { tomaHerramienta(x, y); return 'mano' }
+export function agarra(x: number, y: number): 'pieza' | 'mitad' | 'mano' | '' {
+  const s = estado(); if (s.ocupado) return ''; mueveAlgo(); if (sobreHerramienta(x, y)) { tomaHerramienta(x, y); return 'mano' }
   const b = busca(x, y); if (!b) return ''
   if (b.t === 'mitad') { tomaMitad(x, y, b.h); return 'mitad' }
   toma = { id: b.h.id, x0: x, y0: y, dx: 0, dy: 0, x, y, cerca: null, choca: null, alzada: false, no: tiene(s, b.h.id) ? porQueNoSale(s, b.h.id) : null, toque: b.h }; return 'pieza'
@@ -143,7 +139,7 @@ function levanta(a: Toma) {
   const s = estado(), id = a.id, puesta = tiene(s, id); suelta(id, 'mundo'); vivas[id].desliza = 0; if (PIEZA[id].tornillo) vivas[id].sale = 1; if (vivas[id].chueca) gsap.to(vivas[id], { chueca: 0, duration: 0.15 })
   if (puesta) { s.set({ puestas: s.puestas.filter(k => k !== id) }); crece(); if (id === 'tapa') PILAS.forEach(chueca) }
   const c = aPantalla(vivas[id].p); a.dx = Math.max(-60, Math.min(60, c.x - a.x0)); a.dy = Math.max(-60, Math.min(60, c.y - a.y0)); a.alzada = true; suena.toma(); vibra(8)
-  if (PILAS.includes(id) && s.cerrada && !s.arriba && !tiene(s, 'tapa')) enfoca(5.8, 3.2, 1.7, false, 1); else if (foco && !PILAS.includes(id)) desenfoca()
+  if (PILAS.includes(id) && s.cerrada && !s.arriba && !tiene(s, 'tapa')) enfoca(5.8, 3.2, 1.7, 1); else if (foco && !PILAS.includes(id)) desenfoca()
 }
 export function suelta_() {
   const a = toma; toma = null; if (!a) return
@@ -152,7 +148,7 @@ export function suelta_() {
   if (a.choca) { const n = porQueNoEntra(estado(), a.choca); if (n) queja(n) } else suena.vuelve()
   vuelve(a.id)
 }
-export const cancela = () => { if (toma?.alzada) vuelve(toma.id); toma = null; if (mitad) { mitad.t = Math.max(0.02, mitad.t); mitad.no ??= { r: 'cableado' }; sueltaMitad() } if (herramienta.modo === 'mano') guardaHerramienta(); giro = null }
+export const cancela = () => { if (toma?.alzada) vuelve(toma.id); toma = null; if (mitad) { mitad.t = Math.max(0.02, mitad.t); mitad.no ??= { r: 'cableado' }; sueltaMitad() } if (sujeta) { sujeta = false; if (!trabajando) guardaHerramienta() } }
 function vuelve(id: PiezaId) {
   enViaje.add(id); const listo = () => { enViaje.delete(id) }
   if (id !== 'cable') return aLaMesa(id, quieto(0.45), { arco: 1, fin: listo })
@@ -162,10 +158,10 @@ function vuelve(id: PiezaId) {
 /** Un toque sin arrastrar: cada cosa responde a su manera. */
 function toque(a: Toma) {
   const s = estado(), id = a.id
-  if (a.no) { if (a.no.r === 'apretado') { dice(tx('usaDestornillador'), 4); saluda() } else queja(a.no); brinca(id, 0.12); return }
+  if (a.no) { if (a.no.r === 'apretado' && PIEZA[id].tornillo) { pide(id, 1); return } queja(a.no); brinca(id, 0.12); return }
   if (PILAS.includes(id)) { void giraPila(id); return }
   if (CARTUCHOS.includes(id) && !tiene(s, id) && !s.limpios.includes(id)) { sopla(id); return }
-  if (PIEZA[id].tornillo && tiene(s, id)) { dice(tx('usaDestornillador'), 4); saluda(); return }
+  if (PIEZA[id].tornillo && tiene(s, id)) { pide(id, sale(id) > 0.05 ? 0 : 1); return }
   suena.menu(); if (!vivas[id].cuelga) brinca(id, tiene(s, id) ? 0.2 : 0.6)
 }
 const nivelDrag = 5
@@ -216,72 +212,73 @@ function sopla(id: PiezaId) {
   if (n >= D.soplidos) { limpiaPista(); s.set({ limpios: [...s.limpios, id] }); suena.elige(); sprites.lanza('brillo', v.p.clone(), 14, { colores: ['#ffffff', '#fff0a0'], fuerza: 8, sube: 5, radio: 3, g: 0, vida: 0.7 }); dice(tx('soplo'), 3) }
 }
 
-/* ---------- destornillador ---------- */
-let giro: { x: number; y: number; an: number | null } | null = null, tic = 0, hondo = 1, evita: PiezaId | null = null, mano = { x: 0, y: 0, x0: 0, y0: 0, movio: false }, enseñado = false
-let posada: { id: PiezaId | null; t: number } = { id: null, t: 0 }
+/* ---------- destornillador ----------
+   Se lleva por encima de los tornillos y cada uno que toca queda apretado. Sin tomarlo, un toque en un
+   tornillo suelto lo aprieta y un toque en uno apretado lo suelta. */
+let mano = { x: 0, y: 0, x0: 0, y0: 0, movio: false, hechos: 0 }, sujeta = false, cola: { id: PiezaId; a: 0 | 1 }[] = [], faena = 0, trabajando = false, tic = 0
 const sale = (id: PiezaId) => estado().sale[id] ?? 1
 /** Tornillos puestos a los que llega la punta. */
 const girables = () => { const s = estado(); return TORNILLOS.filter(id => { if (!tiene(s, id) || enViaje.has(id)) return false; const n = porQueNoSale(s, id); return !n || n.r === 'apretado' }) }
-const cabeza = (id: PiezaId) => { pose(id, P, Q); return aPantalla(P) }
-const lejos = (x: number, y: number) => { if (!herramienta.id) return 99; const c = cabeza(herramienta.id); return Math.hypot(c.x - x, c.y - y) / pxPorCm() }
-function tornilloEn(x: number, y: number, radio = 0.9): PiezaId | null { let m: PiezaId | null = null, d0 = Math.max(radio, 14 / pxPorCm()); for (const id of girables()) { const c = cabeza(id), d = Math.hypot(c.x - x, c.y - y) / pxPorCm(); if (d < d0) { d0 = d; m = id } } return m }
+const sueltos = () => girables().filter(id => sale(id) > 0.05 && !cola.some(c => c.id === id))
+/** Tornillos sueltos que toca el camino que acaba de hacer la mano, en el orden en que los encuentra. */
+function rozados(x0: number, y0: number, x1: number, y1: number) {
+  const r = Math.max(1.6 * pxPorCm(), 22), dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1
+  return sueltos().map(id => { pose(id, P, Q); const c = aPantalla(P), k = Math.max(0, Math.min(1, ((c.x - x0) * dx + (c.y - y0) * dy) / l2)); return { id, k, d: Math.hypot(x0 + dx * k - c.x, y0 + dy * k - c.y) } }).filter(o => o.d < r).sort((u, w) => u.k - w.k).map(o => o.id)
+}
 const A = new THREE.Vector3(), B = new THREE.Vector3()
 function sobreHerramienta(x: number, y: number) {
   if (!herramienta.visible || herramienta.modo === 'mano') return false; puntas(A, B); const a = { ...aPantalla(A) }, b = aPantalla(B), dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)))
   return Math.hypot(a.x + dx * k - x, a.y + dy * k - y) < Math.max(12, pxPorCm() * 0.75)
 }
 function saluda() { if (herramienta.modo !== 'mesa' || reducido) return; gsap.killTweensOf(herramienta.p); gsap.fromTo(herramienta.p, { y: herramienta.casa.p.y }, { y: herramienta.casa.p.y + 1.1, duration: 0.14, yoyo: true, repeat: 3, ease: 'sine.out' }) }
-function tomaHerramienta(x: number, y: number) { gsap.killTweensOf([herramienta.p, herramienta]); limpiaPista(); herramienta.modo = 'mano'; herramienta.id = null; evita = null; mano = { x, y, x0: x, y0: y, movio: false }; suena.toma(); vibra(8) }
-export function mueveHerramienta(x: number, y: number) { mano.x = x; mano.y = y; if (Math.hypot(x - mano.x0, y - mano.y0) > 6) mano.movio = true }
+function tomaHerramienta(x: number, y: number) {
+  limpiaPista(); sujeta = true; mano = { x, y, x0: x, y0: y, movio: false, hechos: 0 }; suena.toma(); vibra(8)
+  if (herramienta.modo === 'mesa') { gsap.killTweensOf([herramienta.p, herramienta]); herramienta.modo = 'mano'; herramienta.id = null }
+}
+export function mueveHerramienta(x: number, y: number) {
+  if (!sujeta) return; const m = mano; if (Math.hypot(x - m.x0, y - m.y0) > 6) m.movio = true; mueveAlgo()
+  if (m.movio) for (const id of rozados(m.x, m.y, x, y)) { m.hechos++; pide(id, 0) }
+  m.x = x; m.y = y
+}
 export function sueltaHerramienta() {
-  if (herramienta.modo !== 'mano') return
-  if (!mano.movio) { const g = girables(), id = g.find(k => sale(k) > 0.05); if (id) { engrana(id); return } dice(tx('nadaQueGirar'), 3) }
-  guardaHerramienta()
+  if (!sujeta) return; sujeta = false; const l = sueltos()
+  if (!mano.movio && l.length) l.forEach(id => pide(id, 0)) // un toque en el destornillador los aprieta todos
+  else if (!mano.hechos) dice(tx(l.length ? 'usaDestornillador' : 'nadaQueGirar'), 4)
+  if (!trabajando) guardaHerramienta()
 }
-function engrana(id: PiezaId) {
-  limpiaPista(); hondo = sale(id); Object.assign(herramienta, { modo: 'puesta', id, alza: 1.6, giro: 0, guia: sale(id) > 0.5 ? 1 : -1 }); gsap.killTweensOf(herramienta); gsap.to(herramienta, { alza: 0, duration: 0.14, ease: 'power2.in' }); suena.iman(); vibra(12); evita = null
-  const p = P2; pose(id, p, Q); enfoca(p.x, p.z, 1.9, true); if (!enseñado) { enseñado = true; dice(tx(TACTIL ? 'haceCirculosTactil' : 'haceCirculos'), 5) }
+function pide(id: PiezaId, a: 0 | 1) { if (cola.some(c => c.id === id)) return; cola.push({ id, a }); if (!trabajando) void trabaja() }
+const anota = (id: PiezaId, a: number) => { vivas[id].sale = a; const s = estado(); s.set({ sale: { ...s.sale, [id]: a } }) }
+/** Atiende los tornillos pedidos, uno tras otro; al final vuelve a la mano o a la mesa. */
+async function trabaja() {
+  const f = ++faena, h = herramienta; trabajando = true; limpiaPista()
+  while (cola.length) {
+    const { id, a } = cola[0], v = vivas[id]; if (!tiene(estado(), id) || enViaje.has(id)) { cola.shift(); continue }
+    if (a && !estado().dialogo?.espera) calla()
+    enViaje.add(id); mueveAlgo(); gsap.killTweensOf([h, h.p]); Object.assign(h, { modo: 'puesta', id, alza: sujeta ? 1.6 : 4 }); await new Promise<void>(r => gsap.to(h, { alza: 0, duration: quieto(sujeta ? 0.07 : 0.16), ease: 'power2.in', onComplete: r })); if (f !== faena) return
+    await anima(v.sale, a, quieto(sujeta ? 0.22 : 0.32), k => { if (f !== faena) return; v.sale = k; const p = Math.floor(k * 9); if (p !== tic) { tic = p; suena.gira(1 - k) } }, 'none'); if (f !== faena) return
+    anota(id, a); enViaje.delete(id); cola.shift(); vibra(30)
+    if (a) suena.vuelve(); else { suena.encaja(estado().puestas.length + 5); sacude(1, 1); pose(id, P, Q); sprites.lanza('brillo', P.clone().add(V(0, 0.6, 0)), 8, { colores: ['#ffffff', '#fff0a0'], fuerza: 7, sube: 4, g: 0, vida: 0.4, radio: 0.8 }) }
+  }
+  trabajando = false; if (sujeta) Object.assign(h, { modo: 'mano', id: null }); else { await new Promise<void>(r => gsap.to(h, { alza: 3, duration: quieto(0.12), onComplete: r })); if (f !== faena) return; if (!sujeta) guardaHerramienta() } lista()
 }
+/** Deja listo lo que estaba a medias, sin animación. */
+function acabaYa() { faena++; for (const { id, a } of cola) if (tiene(estado(), id)) { anota(id, a); enViaje.delete(id) } cola = []; trabajando = false }
+async function tornea(id: PiezaId, a: 0 | 1) { acabaYa(); cola = [{ id, a }]; await trabaja() }
 export function guardaHerramienta() {
-  if (herramienta.modo === 'mesa') return; const h = herramienta, p0 = h.p.clone(), q0 = h.q.clone(); sincroniza(); Object.assign(h, { modo: 'mesa', id: null, guia: 0, alza: 0 }); giro = null; gsap.killTweensOf(h); desenfoca()
+  if (trabajando) acabaYa(); if (herramienta.modo === 'mesa') return; const h = herramienta, p0 = h.p.clone(), q0 = h.q.clone(); Object.assign(h, { modo: 'mesa', id: null, alza: 0 }); sujeta = false; gsap.killTweensOf(h)
   const k = { t: 0 }; gsap.to(k, { t: 1, duration: quieto(0.45), ease: 'power2.inOut', onUpdate: () => { if (h.modo !== 'mesa') return; h.p.lerpVectors(p0, h.casa.p, k.t); h.p.y += Math.sin(k.t * Math.PI) * 2; h.q.slerpQuaternions(q0, h.casa.q, k.t) } })
-}
-/** Pasa al estado lo que lleva girado el tornillo. */
-function sincroniza() { const id = herramienta.id, s = estado(); if (id && s.sale[id] !== vivas[id].sale) s.set({ sale: { ...s.sale, [id]: vivas[id].sale } }) }
-function empiezaGiro(x: number, y: number) { giro = { x, y, an: null } }
-/* Cuenta cuánto dobla el camino del puntero: sirven círculos grandes, chicos y en cualquier parte. */
-export function sigueGiro(x: number, y: number) {
-  const g = giro; if (!g || !herramienta.id) return; const dx = x - g.x, dy = y - g.y; if (Math.hypot(dx, dy) < 4) return
-  const an = Math.atan2(dy, dx); if (g.an !== null) { let d = an - g.an; if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; if (Math.abs(d) < 2.2) atornilla(d / (Math.PI * 2 * D.vueltasTornillo)) }
-  g.an = an; g.x = x; g.y = y
-  if (herramienta.id && lejos(x, y) > 6.5) { sincroniza(); evita = herramienta.id; Object.assign(herramienta, { modo: 'mano', id: null, guia: 0 }); mano = { x, y, x0: x, y0: y, movio: true }; giro = null }
-}
-export const terminaGiro = () => { sincroniza(); giro = null }
-function atornilla(q: number) {
-  const id = herramienta.id; if (!id) return; const v = vivas[id], a = v.sale, n = Math.max(0, Math.min(1, a - q)); mueveAlgo(); if (n === a) { herramienta.giro += q * 2; return }
-  v.sale = n; hondo = Math.min(hondo, n); if (Math.abs(q) > 0.004) herramienta.guia = q > 0 ? 1 : -1; const p = Math.floor(n * 14); if (p !== tic) { tic = p; suena.gira(1 - n) }
-  if (n === 0) { sincroniza(); herramienta.guia = 0; suena.encaja(estado().puestas.length + 5); vibra(40); sacude(1, 1); pose(id, P, Q); sprites.lanza('brillo', P.clone().add(V(0, 0.6, 0)), 8, { colores: ['#ffffff', '#fff0a0'], fuerza: 7, sube: 4, g: 0, vida: 0.4, radio: 0.8 }); lista() }
-  if (n === 1 && hondo < 0.6) { sincroniza(); // salió del todo; un titubeo al empezar no cuenta
-    suena.vuelve(); evita = id; if (giro) { mano = { x: giro.x, y: giro.y, x0: giro.x, y0: giro.y, movio: true }; Object.assign(herramienta, { modo: 'mano', id: null, guia: 0 }); giro = null } else guardaHerramienta() }
 }
 function cuadroHerramienta(dt: number) {
   const h = herramienta; if (h.modo !== 'mano') return; const p = enPlano(mano.x, mano.y, 3.4, A); if (!p) return
-  h.p.lerp(p, 1 - Math.exp(-dt * 22)); h.q.slerp(ABAJO, 1 - Math.exp(-dt * 14)); tuerca.mira.copy(h.p)
-  // engancha al detenerse sobre un tornillo; pasar por encima no cuenta, y menos si ya está apretado
-  const id = tornilloEn(mano.x, mano.y, 1.3); if (id !== posada.id) posada = { id, t: 0 }; else posada.t += dt
-  if (!id) evita = null; else if (id !== evita && mano.movio && posada.t > (sale(id) < 0.05 ? 0.45 : 0.07)) { engrana(id); empiezaGiro(mano.x, mano.y) }
+  h.p.lerp(p, 1 - Math.exp(-dt * 24)); h.q.slerp(ABAJO, 1 - Math.exp(-dt * 14)); tuerca.mira.copy(h.p)
 }
-/** La entrada pregunta si la mano pasó de llevar la herramienta a girarla, o al revés. */
-export const modoMano = () => herramienta.modo === 'mano' ? 'mano' : giro ? 'giro' : ''
 
 /* ---------- acercamientos ---------- */
 let foco: { x: number; z: number; zoom: number } | null = null
-/** Acerca la vista a un punto y recuerda desde dónde. Con `minimo`, no aleja si ya está cerca. */
-function enfoca(x: number, z: number, zoom: number, minimo = false, y = 2.6) {
-  if (!foco) foco = { x: meta.x, z: meta.z, zoom: meta.zoom }; if (minimo && meta.zoom >= zoom * 0.9) return
-  if (minimo) { const c = aPantalla(P2.set(x, 2, z)); acerca(zoom / meta.zoom, c.x, c.y) } else { // el punto está sobre la mesa: se corre lo justo para que quede al centro
-    acerca(zoom / meta.zoom); const az = THREE.MathUtils.degToRad(camara.az + meta.az), k = (y - camara.y) / Math.tan(THREE.MathUtils.degToRad(camara.el + meta.el)); meta.x = x - Math.sin(az) * k - camara.x; meta.z = z - Math.cos(az) * k - camara.z
-  }
+/** Acerca la vista a un punto y recuerda desde dónde. El punto está sobre la mesa: se corre lo justo para que quede al centro. */
+function enfoca(x: number, z: number, zoom: number, y = 2.6) {
+  if (!foco) foco = { x: meta.x, z: meta.z, zoom: meta.zoom }; acerca(zoom / meta.zoom)
+  const az = THREE.MathUtils.degToRad(camara.az + meta.az), k = (y - camara.y) / Math.tan(THREE.MathUtils.degToRad(camara.el + meta.el)); meta.x = x - Math.sin(az) * k - camara.x; meta.z = z - Math.cos(az) * k - camara.z
 }
 function desenfoca() { if (!foco) return; acerca(foco.zoom / meta.zoom); meta.x = foco.x; meta.z = foco.z; foco = null }
 /** Si la persona mueve la vista por su cuenta, el acercamiento deja de volver solo. */
@@ -315,12 +312,6 @@ export async function hazloTu(): Promise<void> {
   else { await termina(a.t, 0, 1) }
   if (vigente(t)) estado().set({ ocupado: false })
 }
-async function tornea(id: PiezaId, a: number) {
-  const t = turno, h = herramienta; Object.assign(h, { modo: 'puesta', id, alza: 5, giro: 0, guia: 0 }); gsap.killTweensOf(h); suena.toma(); await new Promise<void>(r => gsap.to(h, { alza: 0, duration: quieto(0.22), ease: 'power2.in', onComplete: r })); if (!vigente(t)) return
-  const v = vivas[id]; await anima(v.sale, a, quieto(0.45), k => { v.sale = k; const p = Math.floor(k * 8); if (p !== tic) { tic = p; suena.gira(1 - k) } }, 'none'); if (!vigente(t)) return
-  sincroniza(); suena.encaja(estado().puestas.length); await new Promise<void>(r => gsap.to(h, { alza: 4, duration: quieto(0.14), onComplete: r })); if (vigente(t)) guardaHerramienta()
-}
-
 /* ---------- encender ---------- */
 export async function enciendela() {
   const s = estado(); if (s.ocupado || !s.cerrada) return; guardaHerramienta(); limpiaPista(); const f = fallas(s); if (!f.length) { void iniciaRevelar(true); return }
@@ -340,9 +331,9 @@ export async function enciendela() {
 /* ---------- entrada y ciclo ---------- */
 const vistaMesa = (d: number) => encuadra({ x: 0, y: 0.5, z: 0, az: 45, el: 30, lado: 0, ...mide(47, 24.5, 0.12) }, d)
 export function iniciaArmar(anim: boolean) {
-  const t = turno = nuevoTurno(), s = estado(); base(); foco = null; giro = null; toma = null; mitad = null; enViaje.clear(); limpiaPista(); calla(); s.set({ etapa: 'armar', ocupado: true }); regalo.visible = false; apagada(tonoPantalla(s.diseno)); led(false)
+  const t = turno = nuevoTurno(), s = estado(); base(); foco = null; toma = null; mitad = null; cola = []; acabaYa(); sujeta = false; enViaje.clear(); limpiaPista(); calla(); s.set({ etapa: 'armar', ocupado: true }); regalo.visible = false; apagada(tonoPantalla(s.diseno)); led(false)
   mundo.mesa = 0; mundo.adornos = 1; gsap.to(mundo, { bandejas: 0, duration: 0.6, ease: 'none' }); post.uNoche.value = 0; comun.uClaro.value = 0; explosion.v = 0; Object.assign(tuerca, EN_MESA, { curioso: true }); tuerca.mira.set(0, 0, 0)
-  Object.assign(herramienta, { visible: true, modo: 'mesa', id: null, guia: 0, alza: 0 }); herramienta.p.copy(herramienta.casa.p); herramienta.q.copy(herramienta.casa.q); reposo(); colgado.v.copy(s.cerrada && !tiene(s, 'cable') ? COLGADO.adentro : COLGADO.afuera); comun.uFlor.value = avance(s)
+  Object.assign(herramienta, { visible: true, modo: 'mesa', id: null, alza: 0 }); herramienta.p.copy(herramienta.casa.p); herramienta.q.copy(herramienta.casa.q); reposo(); colgado.v.copy(s.cerrada && !tiene(s, 'cable') ? COLGADO.adentro : COLGADO.afuera); comun.uFlor.value = avance(s)
   PIEZAS.forEach((p, i) => {
     const v = vivas[p.id], enc = p.id.startsWith('carcasa') || s.puestas.includes(p.id); v.visible = true; if (PILAS.includes(p.id)) v.giro = s.vuelta[p.id] ?? 0
     if (anim && !reducido) {

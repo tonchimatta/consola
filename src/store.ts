@@ -44,15 +44,15 @@ type Estado = Armado & {
   rotulo: { id: PiezaId | 'destornillador'; x: number; y: number } | null
   /** Enseñando los controles de la vista. */
   ensena: boolean
-  /** Partida en curso o recién terminada. */
-  partida: { juego: JuegoId; fin: boolean; puntos: number; nuevo: boolean; cerca: boolean } | null
+  /** Cartucho puesto a jugar. `empezo` es falso en la portada; `fin`, verdadero al perder. */
+  partida: { juego: JuegoId; empezo: boolean; fin: boolean; puntos: number; nuevo: boolean; cerca: boolean } | null
   records: Records
   tarjeta: JuegoId | null
   set: (p: Partial<Estado>) => void
   pinta: (p: Partial<Diseno>) => void
 }
 
-const LLAVE = 'consola-taller-v2', LLAVE_R = 'consola-records'
+const LLAVE = 'consola-taller-v2', LLAVE_R = 'consola-records-2'
 const url = new URLSearchParams(location.hash.slice(1))
 const deUrl = decodifica(url.get('c'))
 const visita = url.get('v') === '1' && !!deUrl

@@ -15,12 +15,14 @@ Cuando tu Game Boy este completa puedes jugar algunos juegos y compartir con tus
 
 | Tecla | En el taller | En los juegos |
 | --- | --- | --- |
+| W A S D | | Cruceta |
 | Flechas | Girar la vista | Cruceta |
 | `+` y `-` | Acercar y alejar | |
 | H | Pedir una pista | |
+| Espacio | Romper el papel y cortar la cinta | Botón A: girar la pieza |
 | X | | Botón A |
-| Z o espacio | | Botón B |
-| Enter | Seguir | Start |
+| Z | | Botón B: girar hacia el otro lado |
+| Enter | Seguir | Start: empezar y pausar |
 | Mayús | | Select |
 | Esc | | Salir del juego |
 

@@ -1,73 +1,100 @@
-import type { Tono } from '../config'
-import { GATO, mini, sprite } from '../models/calcos'
+import type { Idioma, Tono } from '../config'
+import { alFinal, ALTO, ANCHO, BOTON, caja, centrado, mosaico, recuadro, texto } from './dibujo'
 import type { Crea, Tecla } from './tipos'
 
-/* GATOBRA. Caen piezas de obra y las filas completas desaparecen. Cada tanto cae
-   el gatito: se escurre hasta el hueco más hondo de su columna y lo tapa. */
-const W = 10, H = 17, C4 = 4
-const FORMAS: number[][][] = [[[1, 1, 1, 1]], [[1, 1], [1, 1]], [[0, 1, 0], [1, 1, 1]], [[0, 1, 1], [1, 1, 0]], [[1, 1, 0], [0, 1, 1]], [[1, 0, 0], [1, 1, 1]], [[0, 0, 1], [1, 1, 1]]]
-const CARA_GATO = 8, CADA_GATO = 11
-const giraM = (m: number[][]) => m[0].map((_, i) => m.map(f => f[i]).reverse())
+/* GATOBRA. El juego de los bloques que caen, como en las portátiles de 1989: foso de 10 x 18,
+   siete piezas que giran sobre su centro sin acomodarse solas, y la misma velocidad y puntaje por nivel. */
+const W = 10, H = 18, CPS = 59.73
+/** Cuadros que tarda en bajar una fila, del nivel 0 al 20. */
+const CAIDA = [53, 49, 45, 41, 37, 33, 28, 22, 17, 11, 10, 9, 8, 7, 6, 6, 5, 5, 4, 4, 3]
+const PUNTOS = [0, 40, 100, 300, 1200]
+type Celda = [x: number, y: number]
+export type Tipo = 'I' | 'O' | 'T' | 'J' | 'L' | 'S' | 'Z'
+/** Cada pieza en todas sus posiciones, girando hacia la derecha. */
+const PIEZAS: Record<Tipo, Celda[][]> = {
+  I: [[[0, 1], [1, 1], [2, 1], [3, 1]], [[1, 0], [1, 1], [1, 2], [1, 3]]],
+  O: [[[1, 1], [2, 1], [1, 2], [2, 2]]],
+  T: [[[0, 1], [1, 1], [2, 1], [1, 2]], [[1, 0], [1, 1], [1, 2], [0, 1]], [[0, 1], [1, 1], [2, 1], [1, 0]], [[1, 0], [1, 1], [1, 2], [2, 1]]],
+  J: [[[0, 1], [1, 1], [2, 1], [2, 2]], [[1, 0], [1, 1], [1, 2], [0, 2]], [[0, 1], [1, 1], [2, 1], [0, 0]], [[1, 0], [1, 1], [1, 2], [2, 0]]],
+  L: [[[0, 1], [1, 1], [2, 1], [0, 2]], [[1, 0], [1, 1], [1, 2], [0, 0]], [[0, 1], [1, 1], [2, 1], [2, 0]], [[1, 0], [1, 1], [1, 2], [2, 2]]],
+  S: [[[1, 1], [2, 1], [0, 2], [1, 2]], [[0, 0], [0, 1], [1, 1], [1, 2]]],
+  Z: [[[0, 1], [1, 1], [1, 2], [2, 2]], [[1, 0], [1, 1], [0, 1], [0, 2]]],
+}
+const TIPOS = Object.keys(PIEZAS) as Tipo[]
+/** Cada pieza se reconoce por el dibujo de sus bloques. La larga se dibuja de corrido. */
+const B: Record<string, string[]> = {
+  O: ['33333333', '30000003', '30333303', '30300303', '30300303', '30333303', '30000003', '33333333'],
+  T: ['33333333', '31111113', '31333313', '31300313', '31300313', '31333313', '31111113', '33333333'],
+  J: ['33333333', '30000003', '30111103', '30111103', '30111103', '30111103', '30000003', '33333333'],
+  L: ['33333333', '32222223', '32002223', '32022223', '32222223', '32222223', '32222223', '33333333'],
+  S: ['33333333', '31111113', '31000013', '31000013', '31000013', '31000013', '31111113', '33333333'],
+  Z: ['33333333', '32222223', '32000023', '32033023', '32033023', '32000023', '32222223', '33333333'],
+  '<': ['33333333', '31211121', '31112112', '32111211', '31121111', '31211121', '31112112', '33333333'],
+  '=': ['33333333', '11211121', '12112112', '11111211', '21121111', '11211121', '12112112', '33333333'],
+  '>': ['33333333', '11211123', '12112113', '11111213', '21121113', '11211123', '12112113', '33333333'],
+  '^': ['33333333', '31211123', '31112113', '32111213', '31121113', '31211123', '31112113', '32111213'],
+  '|': ['31121113', '31211123', '31112113', '32111213', '31121113', '31211123', '31112113', '32111213'],
+  v: ['31121113', '31211123', '31112113', '32111213', '31121113', '31211123', '31112113', '33333333'],
+}
+const LADRILLO = ['33333333', '30000113', '30111123', '30111123', '31111223', '31122223', '33333333', '22222222']
+const bloque = (t: Tipo, g: number, i: number) => t !== 'I' ? t : g ? '^||v'[i] : '<==>'[i]
+const FX = 16, PX = 105
+/** Una pieza suelta, para la portada. `a` y `b` en pixeles. */
+export const piezaSuelta = (x: CanvasRenderingContext2D, C: Tono, t: Tipo, g: number, a: number, b: number) => PIEZAS[t][g].forEach(([i, j], k) => mosaico(x, B[bloque(t, g, k)], a + i * 8, b + j * 8, C))
 
-export const creaGatobra: Crea = suena => {
-  const foso: number[][] = Array.from({ length: H }, () => Array(W).fill(0))
-  let bolsa: number[] = [], n = 0, filas = 0, pieza = { m: FORMAS[0], k: 1, x: 0, y: 0 }, sig = 1, cae = 0, apoyo = 0, toques = 0, borra: number[] = [], tBorra = 0, alegre = 0, cierre = -1
+export const creaGatobra: Crea = (suena, inicial) => {
+  const foso: (string | null)[][] = Array.from({ length: H }, () => Array(W).fill(null))
+  const azar = () => TIPOS[Math.floor(Math.random() * 7)]
+  let t: Tipo = azar(), giro = 0, px = 3, py = -1, sig: Tipo = azar(), cae = 0, filas = 0, corridas = 0, bajando = false, muestra = true, borra: number[] = [], tBorra = 0, cierre = 0
   const manos: Partial<Record<Tecla, number>> = {}
-  const saca = () => { n++; if (n % CADA_GATO === 0) return CARA_GATO; if (!bolsa.length) { bolsa = [1, 2, 3, 4, 5, 6, 7]; for (let i = 6; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bolsa[i], bolsa[j]] = [bolsa[j], bolsa[i]] } } return bolsa.pop()! }
-  const forma = (k: number) => k === CARA_GATO ? [[1]] : FORMAS[k - 1]
-  const choca = (m: number[][], px: number, py: number) => m.some((f, j) => f.some((v, i) => v && (px + i < 0 || px + i >= W || py + j >= H || (py + j >= 0 && foso[py + j][px + i]))))
-  const nueva = () => { const k = sig; sig = saca(); const m = forma(k); pieza = { m, k, x: Math.floor((W - m[0].length) / 2), y: k === CARA_GATO ? 0 : -m.length + 1 }; cae = apoyo = toques = 0; if (choca(m, pieza.x, Math.max(0, pieza.y))) { g.fin = true; cierre = 0; suena('fin') } }
-  const ritmo = () => Math.max(0.06, 0.78 * 0.85 ** (g.nivel - 1))
-  const mueve = (dx: number) => { if (!choca(pieza.m, pieza.x + dx, pieza.y)) { pieza.x += dx; if (toques++ < 10) apoyo = 0; suena('mueve'); return true } return false }
-  const rota = (d: number) => {
-    if (pieza.k === CARA_GATO || pieza.k === 2) return; let m = giraM(pieza.m); if (d < 0) m = giraM(giraM(m))
-    const cx = Math.round((pieza.m[0].length - m[0].length) / 2), cy = Math.round((pieza.m.length - m.length) / 2)
-    for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, -1], [2, 0], [-2, 0], [1, -1], [-1, -1]]) if (!choca(m, pieza.x + cx + a, pieza.y + cy + b)) { pieza.m = m; pieza.x += cx + a; pieza.y += cy + b; if (toques++ < 10) apoyo = 0; suena('gira'); return }
+  const choca = (g: number, x: number, y: number) => PIEZAS[t][g].some(([a, b]) => { const i = x + a, j = y + b; return i < 0 || i >= W || j >= H || (j >= 0 && !!foso[j][i]) })
+  const nueva = () => {
+    t = sig; for (let k = 0; k < 3; k++) { sig = azar(); if (sig !== t) break } // que se repita poco, sin prohibirlo
+    giro = 0; px = 3; py = -1; cae = corridas = 0; bajando = false; if (choca(0, px, py)) { g.fin = true; suena('fin') }
   }
+  const mueve = (d: number) => { if (choca(giro, px + d, py)) return false; px += d; suena('mueve'); return true }
+  const rota = (d: number) => { const l = PIEZAS[t].length, n = (giro + d + l) % l; if (n !== giro && !choca(n, px, py)) { giro = n; suena('gira') } }
   const fija = () => {
-    if (pieza.k === CARA_GATO) { // el gatito baja por dentro hasta el hueco más hondo
-      let y = pieza.y; for (let j = H - 1; j > pieza.y; j--) if (!foso[j][pieza.x]) { y = j; break }
-      if (foso.slice(0, y).some(f => f[pieza.x])) { g.puntos += 50 * g.nivel; alegre = 1 } foso[y][pieza.x] = CARA_GATO; suena('gato')
-    } else { let fuera = false; pieza.m.forEach((f, j) => f.forEach((v, i) => { if (!v) return; if (pieza.y + j < 0) fuera = true; else foso[pieza.y + j][pieza.x + i] = pieza.k })); suena('fija'); if (fuera) { g.fin = true; cierre = 0; suena('fin'); return } }
-    borra = foso.flatMap((f, j) => f.every(Boolean) ? [j] : [])
-    if (borra.length) { tBorra = 0.34; suena('linea'); alegre = 1 + borra.length * 0.4; g.puntos += [0, 100, 300, 500, 800][borra.length] * g.nivel; filas += borra.length } else nueva()
+    let fuera = false; PIEZAS[t][giro].forEach(([a, b], i) => { if (py + b < 0) fuera = true; else foso[py + b][px + a] = bloque(t, giro, i) })
+    g.puntos += corridas; suena('fija'); if (fuera) { g.fin = true; suena('fin'); return }
+    borra = foso.flatMap((f, j) => f.every(Boolean) ? [j] : []); if (!borra.length) { nueva(); return }
+    tBorra = 0; g.puntos += PUNTOS[borra.length] * (g.nivel + 1); filas += borra.length; suena(borra.length === 4 ? 'cuatro' : 'linea')
   }
-  const suelta = () => { let k = 0; while (!choca(pieza.m, pieza.x, pieza.y + 1)) { pieza.y++; k++ } g.puntos += k; suena('cae'); fija() }
   const g = {
-    puntos: 0, nivel: 1, fin: false,
-    pulsa(t: Tecla) { if (g.fin || borra.length) { manos[t] = 0; return } manos[t] = 0; if (t === 'izq') mueve(-1); if (t === 'der') mueve(1); if (t === 'a' || t === 'arr') rota(1); if (t === 'b') suelta() },
-    suelta(t: Tecla) { delete manos[t] },
-    avanza(dt: number) {
-      alegre = Math.max(0, alegre - dt)
-      if (g.fin) { cierre = Math.min(H, cierre + dt * 22); return }
-      if (borra.length) { tBorra -= dt; if (tBorra <= 0) { for (const j of borra) { foso.splice(j, 1); foso.unshift(Array(W).fill(0)) } borra = []; const v = 1 + Math.floor(filas / 8); if (v > g.nivel) { g.nivel = v; suena('nivel') } nueva() } return }
-      for (const [k, d] of [['izq', -1], ['der', 1]] as const) if (manos[k] !== undefined) { manos[k]! += dt; while (manos[k]! > 0.2) { manos[k]! -= 0.055; if (!mueve(d)) { manos[k] = 0.15; break } } }
-      const rapido = manos.aba !== undefined, r = rapido ? Math.min(0.045, ritmo()) : ritmo(); cae += dt
-      while (cae >= r) { cae -= r; if (choca(pieza.m, pieza.x, pieza.y + 1)) { cae = 0; break } pieza.y++; apoyo = 0; if (rapido) g.puntos++ }
-      if (choca(pieza.m, pieza.x, pieza.y + 1)) { apoyo += dt * (rapido ? 4 : 1); if (apoyo > 0.42) fija() }
+    puntos: 0, nivel: inicial, fin: false,
+    pulsa(k: Tecla) {
+      manos[k] = 0; if (g.fin || borra.length) return
+      if (k === 'izq') mueve(-1); if (k === 'der') mueve(1); if (k === 'a' || k === 'arr') rota(1); if (k === 'b') rota(-1); if (k === 'aba') { bajando = true; cae = 9 } if (k === 'select') muestra = !muestra
     },
-    pinta(x: CanvasRenderingContext2D, C: Tono, t: number, i: 'es' | 'en') {
-      const r = (c: string, a: number, b: number, w: number, h: number) => { x.fillStyle = c; x.fillRect(a, b, w, h) }
-      const celda = (k: number, a: number, b: number) => {
-        if (k === CARA_GATO) { sprite(x, ['k..k', 'kkkk', 'klkl', 'kkkk'], a, b, { k: C[3], l: C[0] }); return }
-        r(C[3], a, b, 4, 4)
-        if (k === 1) { r(C[1], a, b, 3, 3); r(C[0], a, b, 3, 1) } else if (k === 2) { r(C[2], a, b, 3, 3); r(C[0], a + 1, b + 1, 1, 1) } else if (k === 3) r(C[1], a, b, 3, 3)
-        else if (k === 4) { r(C[0], a, b, 3, 3); r(C[2], a + 1, b + 1, 2, 2) } else if (k === 5) { r(C[2], a, b, 3, 3); r(C[1], a, b, 2, 2) } else if (k === 6) { r(C[0], a, b, 3, 3); r(C[1], a + 1, b, 1, 3) } else { r(C[1], a, b, 3, 3); r(C[3], a + 1, b + 1, 1, 1) }
+    suelta(k: Tecla) { delete manos[k]; if (k === 'aba') { bajando = false; corridas = 0 } },
+    avanza(dt: number) {
+      if (g.fin) { cierre += dt; return }
+      if (borra.length) { // las filas parpadean y después cae lo de arriba
+        tBorra += dt; if (tBorra < 1.05) return
+        for (const j of borra) { foso.splice(j, 1); foso.unshift(Array(W).fill(null)) } borra = []; const n = Math.max(g.nivel, Math.floor(filas / 10)); if (n > g.nivel) { g.nivel = n; suena('nivel') } nueva(); return
       }
-      r(C[0], 0, 0, 80, 72); r(C[2], 0, 0, 2, 72); r(C[2], 42, 0, 2, 72); for (let j = 1; j < 72; j += 6) { r(C[3], 0, j, 2, 1); r(C[3], 42, j, 2, 1) }
-      r(C[2], 0, 68, 44, 4); for (let a = 0; a < 44; a += 4) r(C[a % 8 ? 1 : 3], a, 69, 2, 2)
-      for (let j = 0; j < H; j++) for (let a = 0; a < W; a++) if ((a + j) % 2) r(C[1], 3 + a * C4, 1 + j * C4, 1, 1)
-      foso.forEach((f, j) => { const va = borra.includes(j) && Math.floor(tBorra * 14) % 2 === 0; f.forEach((v, a) => { if (v) { if (va) r(C[0], 2 + a * C4, j * C4, 4, 4); else celda(v, 2 + a * C4, j * C4) } }) })
-      if (!g.fin && !borra.length) {
-        let s = pieza.y; while (!choca(pieza.m, pieza.x, s + 1)) s++
-        pieza.m.forEach((f, j) => f.forEach((v, a) => { if (!v) return; const px = 2 + (pieza.x + a) * C4; if (s + j >= 0 && s > pieza.y) { r(C[2], px + 1, (s + j) * C4 + 1, 1, 1); r(C[2], px + 2, (s + j) * C4 + 2, 1, 1) } if (pieza.y + j >= 0) celda(pieza.k, px, (pieza.y + j) * C4) }))
-      }
-      if (g.fin) for (let j = 0; j < cierre; j++) for (let a = 0; a < W; a++) celda(6, 2 + a * C4, (H - 1 - j) * C4)
-      const T = i === 'es' ? ['PUNTOS', 'NIVEL', 'SIGUE'] : ['SCORE', 'LEVEL', 'NEXT']
-      mini(x, T[0], 47, 2, C[2]); mini(x, String(g.puntos), 47, 9, C[3]); mini(x, T[1], 47, 18, C[2]); mini(x, String(g.nivel), 71, 18, C[3]); mini(x, T[2], 47, 28, C[2])
-      r(C[3], 47, 35, 22, 14); r(C[0], 48, 36, 20, 12); const m = forma(sig), ax = 58 - m[0].length * 2, ay = 42 - m.length * 2; m.forEach((f, j) => f.forEach((v, a) => { if (v) celda(sig, ax + a * 4, ay + j * 4) }))
-      const y = alegre > 0 ? Math.round(Math.abs(Math.sin(alegre * 9)) * 6) : 0; r(C[2], 47, 68, 32, 1); sprite(x, y ? GATO.s : Math.floor(t * 2) % 2 ? GATO.a : GATO.b, 58, 56 - y, { k: C[3], l: C[0], m: C[1] })
+      for (const [k, d] of [['izq', -1], ['der', 1]] as const) if (manos[k] !== undefined) { manos[k]! += dt * CPS; while (manos[k]! > 16) { manos[k]! -= 6; if (!mueve(d)) { manos[k] = 10; break } } }
+      const paso = bajando ? 3 : CAIDA[Math.min(20, g.nivel)]; cae += dt * CPS
+      while (cae >= paso && !g.fin && !borra.length) { cae -= paso; if (choca(giro, px, py + 1)) { fija(); break } py++; if (bajando) corridas++ }
+    },
+    pinta(x: CanvasRenderingContext2D, C: Tono, i: Idioma, pausa: boolean) {
+      const es = i === 'es', celda = (k: string, a: number, b: number) => mosaico(x, B[k], FX + a * 8, b * 8, C)
+      caja(x, C[2], 0, 0, ANCHO, ALTO); for (let b = 0; b < ALTO; b += 4) for (let a = (b / 4) % 2 ? 105 : 109; a < ANCHO; a += 8) caja(x, C[3], a, b, 2, 2); caja(x, C[3], 0, 0, 7, ALTO)
+      caja(x, C[0], FX, 0, W * 8, ALTO); for (let b = 0; b < H; b++) { mosaico(x, LADRILLO, 8, b * 8, C); mosaico(x, LADRILLO, 96, b * 8, C) }
+      // costado: puntos, nivel, filas y la pieza que viene
+      const dato = (n: string, v: number, b: number) => { recuadro(x, C, PX, b, 54, 28); texto(x, n, PX + 3, b + 6, C[3]); alFinal(x, String(v), PX + 50, b + 16, C[3]) }
+      dato(es ? 'PUNTOS' : 'SCORE', Math.min(g.puntos, 999999), 2); dato(es ? 'NIVEL' : 'LEVEL', g.nivel, 33); dato(es ? 'FILAS' : 'LINES', filas, 64)
+      recuadro(x, C, 110, 97, 44, 44); if (muestra && !pausa && !g.fin) PIEZAS[sig][0].forEach(([a, b], k) => mosaico(x, B[bloque(sig, 0, k)], 116 + a * 8 + (sig === 'I' || sig === 'O' ? 0 : 4), 103 + b * 8 + (sig === 'I' ? 4 : 0), C))
+      const cx = FX + W * 4
+      if (pausa) { [es ? 'PAUSA' : 'PAUSED', '', BOTON, es ? 'PARA' : 'TO', es ? 'SEGUIR' : 'CONTINUE'].forEach((s, k) => centrado(x, s, cx, 36 + k * 14, C[3])); return }
+      const tapadas = g.fin ? Math.min(H, Math.floor((cierre - 0.5) * 26)) : 0
+      foso.forEach((f, b) => { const va = borra.includes(b), luz = Math.floor(tBorra / 0.15); f.forEach((k, a) => { if (!k) return; if (va && luz % 2 === 0) caja(x, C[1], FX + a * 8, b * 8, 8, 8); else if (!va || luz < 6) celda(k, a, b) }) })
+      if (!borra.length) PIEZAS[t][giro].forEach(([a, b], k) => { if (py + b >= 0) celda(bloque(t, giro, k), px + a, py + b) })
+      if (tapadas <= 0) return
+      const claras = Math.min(H, Math.floor((cierre - 1.35) * 26)); for (let b = 0; b < tapadas; b++) for (let a = 0; a < W; a++) celda('L', a, H - 1 - b)
+      if (claras > 0) caja(x, C[0], FX, ALTO - claras * 8, W * 8, claras * 8)
+      if (claras >= H) { recuadro(x, C, FX + 8, 20, 64, 36); centrado(x, es ? 'FIN DEL' : 'GAME', cx, 28, C[3]); centrado(x, es ? 'JUEGO' : 'OVER', cx, 41, C[3]); if (Math.floor(cierre * 2) % 2) [BOTON, es ? 'PARA' : 'TO', es ? 'JUGAR' : 'PLAY', es ? 'OTRA VEZ' : 'AGAIN'].forEach((s, k) => centrado(x, s, cx, 76 + k * 13, C[3])) }
     },
   }
-  sig = saca(); nueva(); return g
+  nueva(); return g
 }

@@ -1,7 +1,7 @@
 :root { --px: 3px; --t: 2px; --tinta: #12380f; --hoja: #30612e; --pasto: #539524; --lima: #a9c90c; --papel: #ffffff; --sol: #ffe27a; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; background: var(--hoja); overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; }
-body { font: 400 calc(var(--t) * 11.06) / calc(var(--t) * 14) 'Pixelify Sans', monospace; color: var(--papel); -webkit-font-smoothing: none; font-smooth: never; }
+body { font: 400 calc(var(--t) * 11.06) / calc(var(--t) * 14) 'Pixelify Sans', monospace; color: var(--papel); font-variant-ligatures: none; -webkit-font-smoothing: none; font-smooth: never; }
 canvas { display: block; image-rendering: pixelated; }
 .escena { position: fixed; inset: 0; touch-action: none; }
 h1 { margin: 0; font: 400 calc(var(--t) * 8) / calc(var(--t) * 12) 'Press Start 2P', monospace; }
@@ -121,6 +121,11 @@ button, input { font: inherit; color: inherit; border-radius: 0; }
 
 /* Jugando */
 .juego { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--px) * 2) calc(var(--px) * 6); width: auto; max-width: min(100%, calc(var(--t) * 640)); padding: calc(var(--px) * 2.5) calc(var(--px) * 4); }
+.juego.lado { position: fixed; left: calc(var(--px) * 4); top: 50%; translate: 0 -50%; width: calc(var(--t) * 150); flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: start; gap: calc(var(--px) * 4); padding: calc(var(--px) * 4); }
+.juego.lado .fila { display: grid; justify-items: start; gap: calc(var(--px) * 1); } .juego p { text-wrap: pretty; }
+.mandos { margin: 0; display: flex; flex-wrap: wrap; gap: calc(var(--px) * 2) calc(var(--px) * 6); } .lado .mandos { display: grid; gap: calc(var(--px) * 3); }
+.mandos div { display: flex; align-items: center; gap: calc(var(--px) * 2.5); } .mandos dt { display: flex; gap: calc(var(--px) * 1); } .mandos dd { margin: 0; }
+kbd { display: grid; place-items: center; min-width: calc(var(--t) * 14); height: calc(var(--t) * 14); padding: 0 calc(var(--t) * 3); background: var(--papel); color: var(--tinta); box-shadow: 0 var(--px) 0 var(--tinta), inset 0 calc(var(--t) * -1) 0 #c6d8a4; font: 400 calc(var(--t) * 8) / 1 'Press Start 2P', monospace; } kbd .icono { width: calc(var(--t) * 7) !important; height: auto !important; }
 
 /* Tarjeta para compartir */
 .velo:has(.tarjeta) { background: repeating-conic-gradient(var(--tinta) 0 25%, transparent 0 50%) 0 0 / calc(var(--px) * 2) calc(var(--px) * 2); }

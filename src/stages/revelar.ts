@@ -5,11 +5,11 @@ import { FIRMA, MENSAJE, NOMBRE } from '../config'
 import { cam, camara, encuadra, giroCamara } from '../engine/camara'
 import { medida } from '../engine/medida'
 import { comun } from '../engine/pixelMaterial'
-import { post } from '../engine/pipeline'
+import { post, visor } from '../engine/pipeline'
 import { ARRIBA, explosion, marcos, mueveMarco, ponEn, vivas } from '../engine/poses'
 import { sprites } from '../engine/sprites'
 import { pintaNombre } from '../models/calcos'
-import { apagada, boton, empieza, enciende, lcd, planta, portada, quiere, reposo, salta } from '../models/pantalla'
+import { apagada, boton, empieza, enciende, lcd, pantallaCalco, planta, portada, quiere, reposo, salta } from '../models/pantalla'
 import { CARTUCHOS, PIEZAS, type PiezaId } from '../parts'
 import { cartuchoPuesto } from '../reglas'
 import { flecha, herramienta, tuerca } from '../scene/Extras'
@@ -90,17 +90,19 @@ const EJE_X = new THREE.Vector3(), EJE_Y = new THREE.Vector3(), gq = new THREE.Q
 export function giraConsola(dx: number, dy: number) { const k = 0.0085; EJE_X.setFromMatrixColumn(cam.matrixWorld, 0); EJE_Y.setFromMatrixColumn(cam.matrixWorld, 1); marcos.heroe.q.premultiply(gq.setFromAxisAngle(EJE_Y, dx * k)).premultiply(gq.setFromAxisAngle(EJE_X, dy * k)).normalize() }
 
 /* ---------- jugar ---------- */
-const PPCM = 15.625 // 80 pixeles de pantalla en 5,12 cm
-/** Escala entera y centro de la toma de juego, según el tamaño de la ventana. */
+const PPCM = 15.625 // la pantalla mide 5,12 cm: a esta escala ocupa 80 pixeles de la escena; al doble, los 160 que tiene
+/** Escala entera y centro de la toma de juego, según el tamaño de la ventana. Si cabe, las instrucciones van al lado. */
 export function tomaJuego(cerca: boolean) {
   let k = 1; for (const n of [2, 3]) if (medida.h / (n * PPCM) >= 7.4 && medida.w / (n * PPCM) >= 7.7) k = n
   const completa = medida.h / (k * PPCM) >= 15.6; if (!cerca && !completa) k = medida.h / (2 * PPCM) >= 15.6 && medida.w / (2 * PPCM) >= 9.4 ? 2 : 1
-  const pp = k * PPCM, h = medida.h / pp; return { pp, cy: h >= 15.6 ? (alto() ? -1.1 : 0) : 8.1 - h / 2, completa }
+  const pp = k * PPCM, h = medida.h / pp, px = medida.factor / medida.dpr, cm = pp * px, m = px * 4, W = innerWidth, panel = medida.t * 150
+  const corre = Math.max(0, Math.min(panel + m * 2 + 4.6 * cm - W / 2, W / 2 - 2.56 * cm - m * 2)), alLado = !alto() && W / 2 + corre - 2.75 * cm >= panel + m * 2
+  return { pp, cy: h >= 15.6 ? (alto() ? -1.1 : 0) : alLado ? 3.15 : 8.1 - h / 2, completa, alLado, lado: alLado ? corre / W : 0 }
 }
 export async function juega(j: JuegoId) {
   const t = nuevoTurno(), s = estado(), c = CARTUCHO_DE[j], puesto = cartuchoPuesto(s); suena.elige(); libre.activo = false; libre.vx = libre.vy = 0; s.set({ ocupado: true, explota: 0, dialogo: null, tarjeta: null })
   if (puesto !== c) { await cambiaCartucho(t, puesto, c); if (!vigente(t)) return }
-  portada(j); lcd.alTerminar = termino; estado().set({ fin: 'juego', ocupado: false, partida: { juego: j, fin: false, puntos: 0, nuevo: false, cerca: true } }); mueveMarco('heroe', V(0, ALTURA, 0), deFrente(), reducido ? 0 : 0.7); tuerca.mira.set(0, ALTURA, 0)
+  portada(j); lcd.alTerminar = termino; estado().set({ fin: 'juego', ocupado: false, partida: { juego: j, empezo: false, fin: false, puntos: 0, nuevo: false, cerca: true } }); mueveMarco('heroe', V(0, ALTURA, 0), deFrente(), reducido ? 0 : 0.7); tuerca.mira.set(0, ALTURA, 0)
 }
 /** El cartucho sale por arriba, el otro cae en su lugar. */
 async function cambiaCartucho(t: number, viejo: PiezaId | undefined, c: PiezaId) {
@@ -114,21 +116,23 @@ function termino(j: JuegoId, puntos: number) {
   const nuevo = anota(j, puntos), p = estado().partida; if (p) estado().set({ partida: { ...p, fin: true, puntos, nuevo } }); if (!nuevo) return
   setTimeout(() => { if (estado().partida?.fin) { suena.abre(); sprites.lanza('confeti', V(0, 12, 0), 60, { colores: ['#ff4d74', '#ffd45c', '#8fe3f2', '#ffffff', '#a4e05a'], fuerza: 12, sube: 10, radio: 7, vida: 2.2, g: 12, piso: SUELO_Y + 0.1 }) } }, 900)
 }
-export function otraVez() { empieza(); const p = estado().partida; if (p) estado().set({ partida: { ...p, fin: false } }) }
+export function otraVez() { suena.elige(); empieza() }
+export function vuelveAPortada() { const p = estado().partida; if (p) { portada(p.juego); suena.menu() } }
 export function sale() { nuevoTurno(); sueltaTodo(); reposo(); suena.menu(); aLibre(false) }
 export const cambiaToma = () => { const p = estado().partida; if (p) { suena.menu(); estado().set({ partida: { ...p, cerca: !p.cerca } }) } }
 
 export function cuadroRevelar(dt: number) {
-  const s = estado(); if (s.fin !== 'libre' && s.fin !== 'mensaje' && s.fin !== 'juego') return
-  const k = 1 - Math.exp(-dt * (s.fin === 'juego' ? 8 : 6)), f = (a: 'x' | 'y' | 'z' | 'w' | 'h' | 'zoom' | 'abajo', b: number, e = 0.01) => { const d = b - camara[a]; camara[a] = Math.abs(d) < e ? b : camara[a] + d * k }
+  const s = estado(); visor.obj = null; if (s.fin !== 'libre' && s.fin !== 'mensaje' && s.fin !== 'juego') return
+  const k = 1 - Math.exp(-dt * (s.fin === 'juego' ? 8 : 6)), f = (a: 'x' | 'y' | 'z' | 'w' | 'h' | 'zoom' | 'abajo' | 'lado', b: number, e = 0.01) => { const d = b - camara[a]; camara[a] = Math.abs(d) < e ? b : camara[a] + d * k }
   const e = s.explota; explosion.v += (e - explosion.v) * (1 - Math.exp(-dt * 9)); if (Math.abs(e - explosion.v) < 0.002) explosion.v = e; post.uNoche.value = THREE.MathUtils.clamp((explosion.v - 0.12) / 0.3, 0, 1)
   if (s.fin === 'juego') {
-    const j = tomaJuego(s.partida?.cerca ?? true); P.set(0, j.cy, 1.6).applyQuaternion(FRENTE); f('x', P.x, 0.004); f('y', ALTURA + P.y, 0.004); f('z', P.z, 0.004); f('w', medida.w / j.pp, 0.02); f('h', 0.5); f('abajo', 0, 0.002); f('zoom', 1, 0.002)
-    if (s.partida?.fin && lcd.estado === 'juego') s.set({ partida: { ...s.partida, fin: false } }); return
+    const j = tomaJuego(s.partida?.cerca ?? true); P.set(0, j.cy, 1.6).applyQuaternion(FRENTE); f('x', P.x, 0.004); f('y', ALTURA + P.y, 0.004); f('z', P.z, 0.004); f('w', medida.w / j.pp, 0.02); f('h', 0.5); f('abajo', 0, 0.002); f('zoom', 1, 0.002); f('lado', j.lado, 0.0005)
+    visor.obj = vivas.pantalla.obj; visor.tex = pantallaCalco.t; visor.tonos = lcd.tonos
+    const p = s.partida, empezo = lcd.estado !== 'titulo', fin = lcd.estado === 'fin'; if (p && (p.empezo !== empezo || (p.fin && !fin))) s.set({ partida: { ...p, empezo, fin } }); return
   }
   if (libre.activo && !sosteniendo.v && (Math.abs(libre.vx) > 2 || Math.abs(libre.vy) > 2)) { giraConsola(libre.vx * dt, libre.vy * dt); const g = Math.exp(-dt * 3.2); libre.vx *= g; libre.vy *= g }
   if (s.fin === 'libre' && !s.ocupado) {
-    const m = mide(25 + explosion.v * 5, 17.6 + explosion.v * 7.4), y = alturaSegura(); marcos.heroe.p.y += (y - marcos.heroe.p.y) * k; f('x', 0); f('z', 0); f('y', marcos.heroe.p.y + explosion.v * 0.4 - 0.4); f('w', m.w); f('h', m.h); f('abajo', alto() ? 0.38 : m.abajo, 0.0005); f('zoom', libre.zoom); tuerca.mira.copy(marcos.heroe.p)
+    const m = mide(25 + explosion.v * 5, 17.6 + explosion.v * 7.4), y = alturaSegura(); marcos.heroe.p.y += (y - marcos.heroe.p.y) * k; f('x', 0); f('z', 0); f('y', marcos.heroe.p.y + explosion.v * 0.4 - 0.4); f('w', m.w); f('h', m.h); f('abajo', alto() ? 0.38 : m.abajo, 0.0005); f('zoom', libre.zoom); f('lado', 0, 0.0005); tuerca.mira.copy(marcos.heroe.p)
   }
 }
 const FRENTE = giroCamara()

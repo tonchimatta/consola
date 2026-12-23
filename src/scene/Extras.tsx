@@ -73,35 +73,27 @@ const ACOSTADO = { p: new THREE.Vector3(-13.2, 0.68, 8.2), q: new THREE.Quaterni
 export const herramienta = {
   visible: true, modo: 'mesa' as 'mesa' | 'mano' | 'puesta', id: null as PiezaId | null, alza: 0, giro: 0,
   p: ACOSTADO.p.clone(), q: ACOSTADO.q.clone(), casa: ACOSTADO,
-  /** Hacia dónde gira la guía: 1 aprieta, -1 suelta, 0 sin guía. */ guia: 0,
 }
 const LARGO = 6.75
 /** Extremos del destornillador en el mundo: punta y mango. */
 export function puntas(a: THREE.Vector3, b: THREE.Vector3) { a.copy(herramienta.p); b.set(0, 0, -LARGO).applyQuaternion(herramienta.q).add(herramienta.p) }
 export function Destornillador() {
-  const m = useRef<THREE.Mesh>(null), aro = useRef<THREE.Mesh>(null)
-  const [g, mat, ga, ma] = useMemo(() => {
+  const m = useRef<THREE.Mesh>(null)
+  const [g, mat] = useMemo(() => {
     const tiras = Array.from({ length: 6 }, (_, i) => { const a = (i * Math.PI) / 3; return { g: cil(Math.cos(a) * 0.52, Math.sin(a) * 0.52, 0.13, -6.1, -3.4, 0.13, 5), pal: 3, sub: 4 } })
-    const arco = (d: number): Trozo[] => { // media vuelta de flecha, acostada alrededor del tornillo
-      const n = 7, t: Trozo[] = []
-      for (let i = 0; i < n; i++) { const b = d + 0.35 + (i / n) * 2.1, e = b + (2.1 / n) * 1.02, R = 1.9, r = 1.5; t.push({ g: ext(poli([[Math.cos(b) * r, Math.sin(b) * r], [Math.cos(b) * R, Math.sin(b) * R], [Math.cos(e) * R, Math.sin(e) * R], [Math.cos(e) * r, Math.sin(e) * r]]), -0.06, 0.06), pal: 0, sub: 0 }) }
-      const f = d + 0.35, k = f - 0.5; t.push({ g: ext(poli([[Math.cos(f) * 1.1, Math.sin(f) * 1.1], [Math.cos(k) * 1.75, Math.sin(k) * 1.75], [Math.cos(f) * 2.3, Math.sin(f) * 2.3]]), -0.06, 0.06), pal: 0, sub: 0 }); return t
-    }
     return [une([{ g: cil(0, 0, 0.1, -2.7, -0.1, 0.13, 7), pal: 1, sub: 0 }, { g: cil(0, 0, 0.3, -3.2, -2.6, 0.22, 8), pal: 1, sub: 1 }, { g: cil(0, 0, 0.6, -6.4, -3.1, 0.5, 12), pal: 0, sub: 2 }, ...tiras, { g: cil(0, 0, 0.4, -6.75, -6.35, 0.6, 12), pal: 2, sub: 3 }]),
-      pixelMaterial({ tonos: [['#ff9142', '#d95a2b', '#8f2f2c', '#8f2f2c'], ['#eef4f2', '#a3b7bd', '#5c6f80', '#46566a'], ['#ffd45c', '#dc9a2c', '#8a5a22', '#8a5a22'], ['#ffc06a', '#f07a36', '#a83c2c', '#a83c2c']], parte: 140, grupo: G.consola }),
-      une([...arco(0), ...arco(Math.PI)]), pixelMaterial({ tonos: [['#ffffff', '#fff0a0', '#ffd45c', '#d99a2f']], parte: 141, grupo: G.consola, lado: THREE.DoubleSide })]
+      pixelMaterial({ tonos: [['#ff9142', '#d95a2b', '#8f2f2c', '#8f2f2c'], ['#eef4f2', '#a3b7bd', '#5c6f80', '#46566a'], ['#ffd45c', '#dc9a2c', '#8a5a22', '#8a5a22'], ['#ffc06a', '#f07a36', '#a83c2c', '#a83c2c']], parte: 140, grupo: G.consola })]
   }, [])
   useEffect(() => {
     m.current!.layers.enable(CAPA.sombra); const v = new THREE.Vector3(), q = new THREE.Quaternion(), z = new THREE.Vector3(0, 0, 1)
-    const f = (_: number, t: number) => {
-      const o = m.current!, h = herramienta, a = aro.current!; o.visible = h.visible; a.visible = h.visible && h.modo === 'puesta' && h.guia !== 0
+    const f = () => {
+      const o = m.current!, h = herramienta; o.visible = h.visible
       if (h.modo === 'puesta' && h.id) { pose(h.id, h.p, h.q); h.p.add(v.set(0, 0, -h.alza).applyQuaternion(h.q)); h.q.multiply(q.setFromAxisAngle(z, -h.giro)) }
       o.position.copy(h.p); o.quaternion.copy(h.q)
-      if (a.visible) { pose(h.id!, a.position, a.quaternion); const m0 = vivas[h.id!].sale; a.quaternion.multiply(q.setFromAxisAngle(z, m0 * Math.PI * 2 * D.vueltasTornillo + Math.floor(t * 12) * 0.12 * h.guia)); a.position.add(v.set(0, 0, -1.1).applyQuaternion(a.quaternion)); a.scale.set(1, h.guia > 0 ? -1 : 1, 1) }
     }
     motor.antes.push(f); return () => { motor.antes = motor.antes.filter(k => k !== f) }
   }, [])
-  return <><mesh ref={m} geometry={g} material={mat} frustumCulled={false} /><mesh ref={aro} geometry={ga} material={ma} frustumCulled={false} /></>
+  return <mesh ref={m} geometry={g} material={mat} frustumCulled={false} />
 }
 
 /* ---- Flecha que marca una pieza ---- */
